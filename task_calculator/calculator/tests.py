@@ -1,6 +1,16 @@
+from io import StringIO
+
+from django.core.management import call_command
 from django.test import TestCase
 
-from .models import Methodology, MyUser, Task, TaskDetail, TypeStages
+from .models import (
+    InfoByRate,
+    Methodology,
+    MyUser,
+    Task,
+    TaskDetail,
+    TypeStages,
+)
 
 
 class TaskAssignmentPermissionTests(TestCase):
@@ -169,3 +179,59 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.task.refresh_from_db()
         self.assertIsNone(self.task.assigned_to)
+
+
+class LoadMethodologiesCommandTests(TestCase):
+    def test_command_loads_methodologies_stages_and_estimates_idempotently(self):
+        output = StringIO()
+        call_command('load_methodologies', stdout=output)
+
+        self.assertEqual(Methodology.objects.count(), 3)
+        self.assertEqual(TypeStages.objects.count(), 5)
+        self.assertEqual(InfoByRate.objects.count(), 32)
+        classic = Methodology.objects.get(
+            name='Классическая разработка без ИИ (SAP-подобная)'
+        )
+        self.assertEqual(
+            InfoByRate.objects.filter(methodology=classic).count(),
+            11,
+        )
+        self.assertEqual(
+            TypeStages.objects.get(numb=2).name_stage,
+            'Тестирование',
+        )
+
+        call_command('load_methodologies', stdout=StringIO())
+        self.assertEqual(Methodology.objects.count(), 3)
+        self.assertEqual(TypeStages.objects.count(), 5)
+        self.assertEqual(InfoByRate.objects.count(), 32)
+
+    def test_dry_run_validates_without_changing_database(self):
+        output = StringIO()
+        call_command('load_methodologies', '--dry-run', stdout=output)
+
+        self.assertIn('CSV validation successful', output.getvalue())
+        self.assertEqual(Methodology.objects.count(), 1)
+        self.assertEqual(TypeStages.objects.count(), 0)
+        self.assertEqual(InfoByRate.objects.count(), 0)
+
+    def test_command_updates_legacy_estimate_instead_of_duplicating_it(self):
+        methodology = Methodology.objects.get(name='Методика по умолчанию')
+        stage = TypeStages.objects.create(numb=1, name_stage='Разработка')
+        legacy_estimate = InfoByRate.objects.create(
+            methodology=methodology,
+            name_stage_info=stage,
+            stage='Разработка (сделать развернутое описание)',
+            rate='-',
+            note='Старая запись',
+        )
+
+        call_command('load_methodologies', stdout=StringIO())
+
+        self.assertEqual(InfoByRate.objects.count(), 32)
+        legacy_estimate.refresh_from_db()
+        self.assertEqual(
+            legacy_estimate.stage,
+            'Разработка (основная декомпозированная работа)',
+        )
+        self.assertIn('обозначается B', legacy_estimate.rate)

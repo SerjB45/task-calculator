@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+
+{% block title %}Перенос спецификации — {{ specification.title }}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'specification_detail' specification.pk %}" class="small text-decoration-none">&larr; К спецификации</a>
+    <h1 class="mt-2">{% if specification.task %}Синхронизация пунктов{% else %}Перенос в калькулятор{% endif %}</h1>
+    <p class="page-subtitle mb-0">{{ specification.title }}</p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <p>Пункты будут созданы как отдельные подэтапы стадии «Разработка». Существующее фактическое время сохранится. После переноса заполните плановые часы в карточке задачи.</p>
+    <form method="post">
+        {% csrf_token %}
+        {% include '_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">
+                {% if specification.task %}Синхронизировать{% else %}Перенести пункты{% endif %}
+            </button>
+            <a href="{% url 'specification_detail' specification.pk %}"
+               class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

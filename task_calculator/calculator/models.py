@@ -9,7 +9,37 @@ class MyUser(AbstractUser):
         return self.username
 
 
-class TypeStages(models.Model):
+class AuditedModel(models.Model):
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Дата создания',
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name='Дата изменения',
+    )
+    created_by = models.ForeignKey(
+        MyUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='%(class)s_created_records',
+        verbose_name='Создал',
+    )
+    updated_by = models.ForeignKey(
+        MyUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='%(class)s_updated_records',
+        verbose_name='Изменил',
+    )
+
+    class Meta:
+        abstract = True
+
+
+class TypeStages(AuditedModel):
     numb = models.IntegerField(verbose_name='Номер стадии', unique=True)
     name_stage = models.CharField(max_length=50,
                                   verbose_name='Наименование стадии')
@@ -18,7 +48,7 @@ class TypeStages(models.Model):
         return self.name_stage
 
 
-class Methodology(models.Model):
+class Methodology(AuditedModel):
     name = models.CharField(max_length=150, unique=True,
                             verbose_name='Наименование методики')
     description = models.TextField(verbose_name='Описание методики')
@@ -31,9 +61,17 @@ class Methodology(models.Model):
         return self.name
 
 
-class Task(models.Model):
+class Task(AuditedModel):
     title = models.CharField(max_length=255, verbose_name='Название задачи')
     total_time = models.FloatField(default=0, verbose_name='Итоговое время')
+    assigned_to = models.ForeignKey(
+        MyUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_tasks',
+        verbose_name='Назначенный исполнитель',
+    )
     methodology = models.ForeignKey(
         Methodology,
         on_delete=models.PROTECT,
@@ -44,21 +82,27 @@ class Task(models.Model):
     )
     customer = models.CharField(max_length=100, verbose_name='Заказчик',
                                 blank=True, null=True)
-    created_at = models.DateTimeField(
-        auto_now_add=True, verbose_name='Дата создания')
-    created_by = models.ForeignKey(
-        MyUser, on_delete=models.SET_NULL,
-        null=True, blank=True, verbose_name='Создатель')
 
     def __str__(self):
         return self.title
 
 
-class TaskDetail(models.Model):
+class TaskDetail(AuditedModel):
     task = models.ForeignKey(Task, on_delete=models.CASCADE,
                              related_name='details',
                              verbose_name='Связанная задача')
     stage = models.CharField(max_length=255, verbose_name='Этап разработки')
+    description = models.TextField(
+        blank=True,
+        verbose_name='Описание',
+    )
+    estimated_time = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Плановая оценка, ч',
+    )
     time_spent = models.FloatField(
         verbose_name='Время, потраченное на этот этап')
     name_stage_task = models.ForeignKey(TypeStages,
@@ -66,8 +110,6 @@ class TaskDetail(models.Model):
                                         related_name='task_details',
                                         verbose_name='Стадия',
                                         default=1)
-    updated_at = models.DateTimeField(
-        auto_now=True, verbose_name='Дата обновления')
 
     def save(self, *args, **kwargs):
         old_time = getattr(self, '_old_time', None)
@@ -81,12 +123,16 @@ class TaskDetail(models.Model):
 
         self.task.total_time -= old_time
         self.task.total_time += self.time_spent
+        if self.updated_by_id:
+            self.task.updated_by_id = self.updated_by_id
         self.task.save()
         super().save(*args, **kwargs)
         self._old_time = self.time_spent
 
     def delete(self, *args, **kwargs):
         self.task.total_time -= self.time_spent
+        if self.updated_by_id:
+            self.task.updated_by_id = self.updated_by_id
         self.task.save()
         super().delete(*args, **kwargs)
 
@@ -94,7 +140,7 @@ class TaskDetail(models.Model):
         return f"{self.stage}: {self.time_spent}"
 
 
-class InfoByRate(models.Model):
+class InfoByRate(AuditedModel):
     stage = models.TextField(verbose_name='Этап разработки')
     rate = models.TextField(verbose_name='Оценка')
     note = models.TextField(verbose_name='Примечание')

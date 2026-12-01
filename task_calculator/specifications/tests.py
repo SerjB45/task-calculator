@@ -1,0 +1,266 @@
+from io import BytesIO
+
+from django.test import TestCase
+from docx import Document
+
+from calculator.models import Methodology, MyUser, Task, TaskDetail, TypeStages
+
+from .models import Specification
+
+
+class SpecificationWorkflowTests(TestCase):
+    def setUp(self):
+        self.user = MyUser.objects.create_user(
+            username='spec-author',
+            password='test-password',
+        )
+        self.methodology = Methodology.objects.create(
+            name='Classic test',
+            description='Test methodology',
+        )
+        self.task = Task.objects.create(
+            title='Calculator task',
+            methodology=self.methodology,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.development_stage = TypeStages.objects.create(
+            numb=1,
+            name_stage='Разработка',
+        )
+        self.client.force_login(self.user)
+
+    def create_specification_with_item(self):
+        response = self.client.post(
+            '/specifications/create/',
+            {
+                'title': 'Customer portal',
+                'description': 'Develop a customer portal.',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        specification = Specification.objects.get(title='Customer portal')
+        self.assertEqual(specification.created_by, self.user)
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/items/add/',
+            {
+                'title': 'Add customer search',
+                'description': 'Search customers by name and identifier.',
+                'position': 1,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        return specification, specification.items.get()
+
+    def test_transfers_specification_items_and_syncs_updates(self):
+        specification, item = self.create_specification_with_item()
+        response = self.client.get(
+            f'/specifications/{specification.pk}/'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Add customer search')
+
+        response = self.client.get(
+            f'/specifications/{specification.pk}/transfer/'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Стадия разработки')
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/transfer/',
+            {
+                'task': self.task.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        self.assertRedirects(
+            response,
+            f'/task/{self.task.pk}/',
+            fetch_redirect_response=False,
+        )
+        item.refresh_from_db()
+        detail = item.task_detail
+        self.assertEqual(detail.task, self.task)
+        self.assertEqual(detail.stage, item.title)
+        self.assertEqual(detail.description, item.description)
+        self.assertEqual(detail.name_stage_task, self.development_stage)
+        self.assertIsNone(detail.estimated_time)
+        self.assertEqual(detail.time_spent, 0)
+        self.assertEqual(detail.created_by, self.user)
+        response = self.client.get(f'/task/{self.task.pk}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Оценка, ч')
+
+        response = self.client.post(
+            f'/specifications/items/{item.pk}/edit/',
+            {
+                'title': 'Search and filter customers',
+                'description': 'Search by name, identifier, and status.',
+                'position': 1,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        detail.refresh_from_db()
+        self.assertEqual(detail.stage, 'Search and filter customers')
+        self.assertEqual(
+            detail.description,
+            'Search by name, identifier, and status.',
+        )
+
+        response = self.client.post(
+            f'/task/edit/{self.task.pk}/',
+            {
+                'title': self.task.title,
+                'customer': '',
+                'methodology': self.methodology.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post(
+            f'/detail/edit/{detail.pk}/',
+            {
+                'stage': detail.stage,
+                'description': detail.description,
+                'name_stage_task': self.development_stage.pk,
+                'estimated_time': '4.50',
+                'time_spent': '1.25',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        detail.refresh_from_db()
+        self.assertEqual(str(detail.estimated_time), '4.50')
+        self.assertEqual(detail.time_spent, 1.25)
+        self.assertEqual(detail.updated_by, self.user)
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/transfer/',
+            {
+                'task': self.task.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        detail.refresh_from_db()
+        self.assertEqual(str(detail.estimated_time), '4.50')
+        self.assertEqual(detail.time_spent, 1.25)
+        self.assertEqual(self.task.details.count(), 1)
+
+    def test_exports_complete_docx_specification_with_estimate(self):
+        specification, item = self.create_specification_with_item()
+        detail = TaskDetail.objects.create(
+            task=self.task,
+            stage=item.title,
+            description=item.description,
+            name_stage_task=self.development_stage,
+            estimated_time='4.50',
+            time_spent=1,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        item.task_detail = detail
+        item.save(update_fields=('task_detail',))
+        specification.task = self.task
+        specification.save(update_fields=('task',))
+
+        response = self.client.get(
+            f'/specifications/{specification.pk}/export.docx'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.'
+            'wordprocessingml.document',
+        )
+        document = Document(BytesIO(response.content))
+        text = '\n'.join(paragraph.text for paragraph in document.paragraphs)
+        self.assertIn('Customer portal', text)
+        self.assertIn('Add customer search', text)
+        self.assertIn('Search customers by name and identifier.', text)
+        self.assertIn('4.50', '\n'.join(
+            cell.text
+            for table in document.tables
+            for row in table.rows
+            for cell in row.cells
+        ))
+
+    def test_user_cannot_access_another_users_specification(self):
+        other_user = MyUser.objects.create_user(
+            username='other-author',
+            password='test-password',
+        )
+        specification = Specification.objects.create(
+            title='Private specification',
+            description='Private description',
+            created_by=other_user,
+            updated_by=other_user,
+        )
+        response = self.client.get(
+            f'/specifications/{specification.pk}/'
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_specification_author_cannot_bypass_task_edit_permissions(self):
+        other_user = MyUser.objects.create_user(
+            username='task-owner',
+            password='test-password',
+        )
+        task = Task.objects.create(
+            title='Owned by another user',
+            methodology=self.methodology,
+            created_by=other_user,
+            updated_by=other_user,
+        )
+        detail = TaskDetail.objects.create(
+            task=task,
+            stage='Original task stage',
+            description='Original description',
+            time_spent=0,
+            name_stage_task=self.development_stage,
+            created_by=other_user,
+            updated_by=other_user,
+        )
+        specification = Specification.objects.create(
+            title='My specification',
+            description='Specification description',
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        item = specification.items.create(
+            title='Original task stage',
+            description='Original description',
+            task_detail=detail,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+
+        response = self.client.post(
+            f'/specifications/items/{item.pk}/edit/',
+            {
+                'title': 'Unauthorized change',
+                'description': 'Unauthorized description',
+                'position': 1,
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        detail.refresh_from_db()
+        self.assertEqual(detail.stage, 'Original task stage')
+
+    def test_transfer_requires_development_stage(self):
+        Specification.objects.create(
+            title='Without development stage',
+            description='This must not be transferred.',
+            created_by=self.user,
+        )
+        self.development_stage.delete()
+        specification = Specification.objects.get(
+            title='Without development stage'
+        )
+        response = self.client.get(
+            f'/specifications/{specification.pk}/transfer/'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'Сначала добавьте стадию с названием «Разработка»',
+        )

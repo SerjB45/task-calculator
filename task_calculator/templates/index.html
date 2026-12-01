@@ -22,6 +22,7 @@
                     <th scope="col">Заказчик</th>
                     <th scope="col">Создана</th>
                     <th scope="col">Создатель</th>
+                    <th scope="col">Исполнитель</th>
                     <th scope="col" class="text-end">Факт, ч</th>
                     <th scope="col">Действия</th>
                 </tr>
@@ -39,20 +40,27 @@
                         <td>{{ task.customer|default:"—" }}</td>
                         <td class="text-nowrap">{{ task.created_at|date:"d.m.Y H:i" }}</td>
                         <td>{{ task.created_by|default:"—" }}</td>
+                        <td>{{ task.assigned_to|default:"—" }}</td>
                         <td class="text-end text-nowrap">{{ task.total_time|floatformat:2 }}</td>
                         <td>
                             <div class="action-buttons">
                                 <a href="{% url 'task_details' task.id %}" class="btn btn-outline-primary btn-sm">Открыть</a>
-                                {% if task.created_by == user or user.is_manager %}
+                                {% if task.created_by == user or task.assigned_to == user or user.is_manager or user.is_superuser %}
                                     <a href="{% url 'edit_task' task.id %}" class="btn btn-outline-secondary btn-sm">Изменить</a>
                                     <a href="{% url 'delete_task' task.id %}" class="btn btn-outline-danger btn-sm">Удалить</a>
+                                {% endif %}
+                                {% if user.is_authenticated and not task.assigned_to_id %}
+                                    <form method="post" action="{% url 'claim_task' task.id %}" class="m-0">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-outline-success btn-sm">Назначить себя</button>
+                                    </form>
                                 {% endif %}
                             </div>
                         </td>
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="8" class="py-5 text-center">
+                        <td colspan="9" class="py-5 text-center">
                             <p class="fw-semibold mb-1">Задач пока нет</p>
                             <p class="text-muted mb-3">Создайте задачу, чтобы начать учитывать трудозатраты.</p>
                             <a href="{% url 'create_task' %}" class="btn btn-primary">Создать задачу</a>

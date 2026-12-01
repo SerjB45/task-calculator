@@ -1,15 +1,31 @@
 from django.urls import path
 
-from .views import (add_detail, create_task, delete_detail, delete_task,
-                    edit_detail, edit_task, index, task_details, info_by_rate,
-                    InfoByRateCreateView,
-                    InfoByRateDeleteView, InfoByRateUpdateView,
-                    )
+from .views import (
+    InfoByRateCreateView,
+    InfoByRateDeleteView,
+    InfoByRateUpdateView,
+    add_detail,
+    assign_task,
+    claim_task,
+    create_task,
+    delete_detail,
+    delete_task,
+    edit_detail,
+    edit_task,
+    export_task_report,
+    index,
+    info_by_rate,
+    task_details,
+)
 
 urlpatterns = [
     path('', index, name='index'),
     path('create-task/', create_task, name='create_task'),
     path('task/<int:pk>/', task_details, name='task_details'),
+    path('task/<int:pk>/assign/', assign_task, name='assign_task'),
+    path('task/<int:pk>/claim/', claim_task, name='claim_task'),
+    path('task/<int:pk>/export/', export_task_report,
+         name='export_task_report'),
     path('task/add-detail/<int:pk>/', add_detail, name='add_detail'),
     path('task/delete/<int:pk>/', delete_task, name='delete_task'),
     path('task/edit/<int:pk>/', edit_task, name='edit_task'),

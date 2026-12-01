@@ -1,0 +1,171 @@
+from django.test import TestCase
+
+from .models import Methodology, MyUser, Task, TaskDetail, TypeStages
+
+
+class TaskAssignmentPermissionTests(TestCase):
+    def setUp(self):
+        self.creator = MyUser.objects.create_user(
+            username='creator',
+            password='password',
+        )
+        self.assignee = MyUser.objects.create_user(
+            username='assignee',
+            password='password',
+        )
+        self.other_user = MyUser.objects.create_user(
+            username='other',
+            password='password',
+        )
+        self.manager = MyUser.objects.create_user(
+            username='manager',
+            password='password',
+            is_manager=True,
+        )
+        methodology = Methodology.objects.create(
+            name='Permission test method',
+            description='Test methodology',
+        )
+        self.stage = TypeStages.objects.create(
+            numb=1,
+            name_stage='Development',
+        )
+        self.task = Task.objects.create(
+            title='Permission test task',
+            methodology=methodology,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+        self.detail = TaskDetail.objects.create(
+            task=self.task,
+            stage='Implementation',
+            time_spent=0,
+            name_stage_task=self.stage,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+
+    def test_homepage_requires_login_and_login_redirects_to_tasks(self):
+        response = self.client.get('/')
+        self.assertRedirects(
+            response,
+            '/accounts/login/?next=/',
+            fetch_redirect_response=False,
+        )
+
+        login_page = self.client.get('/accounts/login/?next=/')
+        self.assertEqual(login_page.status_code, 200)
+
+        response = self.client.post(
+            '/accounts/login/?next=/',
+            {'username': self.other_user.username, 'password': 'password'},
+        )
+        self.assertRedirects(response, '/')
+        self.assertEqual(self.client.get('/').status_code, 200)
+        response = self.client.get('/accounts/login/')
+        self.assertRedirects(response, '/')
+
+    def edit_task_response(self, user):
+        self.client.force_login(user)
+        return self.client.get(f'/task/edit/{self.task.pk}/')
+
+    def test_only_creator_assignee_or_manager_can_edit_task(self):
+        creator_response = self.edit_task_response(self.creator)
+        manager_response = self.edit_task_response(self.manager)
+        other_response = self.edit_task_response(self.other_user)
+        self.assertEqual(creator_response.status_code, 200)
+        self.assertEqual(manager_response.status_code, 200)
+        self.assertEqual(other_response.status_code, 403)
+
+        self.task.assigned_to = self.assignee
+        self.task.save()
+        assignee_response = self.edit_task_response(self.assignee)
+        other_response = self.edit_task_response(self.other_user)
+        self.assertEqual(assignee_response.status_code, 200)
+        self.assertEqual(other_response.status_code, 403)
+
+    def test_task_edit_and_stage_changes_are_restricted(self):
+        self.client.force_login(self.other_user)
+        response = self.client.post(
+            f'/task/edit/{self.task.pk}/',
+            {
+                'title': 'Unauthorized change',
+                'customer': '',
+                'methodology': self.task.methodology_id,
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, 'Permission test task')
+
+        response = self.client.get(f'/task/add-detail/{self.task.pk}/')
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(
+            f'/detail/edit/{self.detail.pk}/',
+            {
+                'stage': 'Unauthorized stage',
+                'description': '',
+                'name_stage_task': self.stage.pk,
+                'estimated_time': '',
+                'time_spent': 0,
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(f'/detail/delete/{self.detail.pk}/')
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(TaskDetail.objects.filter(pk=self.detail.pk).exists())
+
+    def test_manager_can_assign_and_unassign_user(self):
+        self.client.force_login(self.other_user)
+        response = self.client.post(
+            f'/task/{self.task.pk}/assign/',
+            {'assigned_to': self.assignee.pk},
+        )
+        self.assertEqual(response.status_code, 403)
+
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            f'/task/{self.task.pk}/assign/',
+            {'assigned_to': self.assignee.pk},
+        )
+        self.assertRedirects(
+            response,
+            f'/task/{self.task.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assigned_to, self.assignee)
+        self.assertEqual(self.task.updated_by, self.manager)
+
+        response = self.client.post(
+            f'/task/{self.task.pk}/assign/',
+            {'assigned_to': ''},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.task.refresh_from_db()
+        self.assertIsNone(self.task.assigned_to)
+
+    def test_user_can_claim_only_an_unassigned_task(self):
+        self.client.force_login(self.other_user)
+        response = self.client.post(f'/task/{self.task.pk}/claim/')
+        self.assertRedirects(
+            response,
+            f'/task/{self.task.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assigned_to, self.other_user)
+        self.assertEqual(self.task.updated_by, self.other_user)
+
+        self.client.force_login(self.assignee)
+        response = self.client.post(f'/task/{self.task.pk}/claim/')
+        self.assertEqual(response.status_code, 302)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assigned_to, self.other_user)
+
+    def test_claim_requires_post(self):
+        self.client.force_login(self.other_user)
+        response = self.client.get(f'/task/{self.task.pk}/claim/')
+        self.assertEqual(response.status_code, 403)
+        self.task.refresh_from_db()
+        self.assertIsNone(self.task.assigned_to)

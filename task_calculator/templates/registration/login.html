@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+
+{% block title %}Вход{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-5">
+        <div class="page-heading text-center">
+            <h1>Вход в систему</h1>
+            <p class="page-subtitle mb-0">Войдите, чтобы управлять задачами и оценками.</p>
+        </div>
+        <section class="content-panel p-3 p-md-4">
+            <form method="post">
+                {% csrf_token %}
+                {% include '_form_fields.html' %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <button type="submit" class="btn btn-primary w-100">Войти</button>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}

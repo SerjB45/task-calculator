@@ -4,18 +4,19 @@ from django.views.generic import CreateView, DeleteView, UpdateView
 from django.core.exceptions import PermissionDenied
 
 from .forms import TaskDetailForm, TaskForm, InfoByRateForm
-from .models import Task, TaskDetail, InfoByRate
+from .models import Methodology, Task, TaskDetail, InfoByRate
 
 
 @login_required
 def create_task(request):
     if request.method == 'POST':
         form = TaskForm(request.POST)
-        default_stage = InfoByRate.objects.all()
         if form.is_valid():
             form.instance.created_by = request.user
             new_object = form.save()
-            for stage in default_stage:
+            for stage in InfoByRate.objects.filter(
+                methodology=new_object.methodology
+            ):
                 TaskDetail.objects.create(
                     task=new_object,
                     stage=stage.stage,
@@ -54,7 +55,7 @@ def task_details(request, pk):
 
 
 def index(request):
-    tasks = Task.objects.select_related('created_by').all()
+    tasks = Task.objects.select_related('created_by', 'methodology').all()
     context = {
         'tasks': tasks,
     }
@@ -124,9 +125,17 @@ def edit_detail(request, pk):
 
 
 def info_by_rate(request):
-    info = InfoByRate.objects.all().select_related('name_stage_info')
+    methodologies = Methodology.objects.order_by('name')
+    selected_methodology_id = request.GET.get('methodology', '')
+    info = InfoByRate.objects.all().select_related(
+        'name_stage_info', 'methodology'
+    )
+    if selected_methodology_id:
+        info = info.filter(methodology_id=selected_methodology_id)
     context = {
         'info': info,
+        'methodologies': methodologies,
+        'selected_methodology_id': selected_methodology_id,
     }
     return render(request, 'info_by_rate.html', context=context)
 
@@ -150,7 +159,7 @@ class InfoByRateCreateView(ManagerRequiredMixin, InfoByRateMixin, CreateView):
 
 
 class InfoByRateDeleteView(ManagerRequiredMixin, InfoByRateMixin, DeleteView):
-    pass
+    template_name = 'delete_confirmation.html'
 
 
 class InfoByRateUpdateView(ManagerRequiredMixin, InfoByRateMixin, UpdateView):

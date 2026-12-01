@@ -1,12 +1,25 @@
+from django import forms
 from django.forms import ModelForm
 
-from .models import Task, TaskDetail, InfoByRate
+from .models import InfoByRate, Methodology, Task, TaskDetail
 
 
 class TaskForm(ModelForm):
+    methodology = forms.ModelChoiceField(
+        queryset=Methodology.objects.none(),
+        label='Методика',
+        required=True,
+    )
+
     class Meta:
         model = Task
-        fields = ['title', 'customer']
+        fields = ['title', 'customer', 'methodology']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['methodology'].queryset = Methodology.objects.order_by(
+            'name'
+        )
 
 
 class TaskDetailForm(ModelForm):
@@ -18,4 +31,4 @@ class TaskDetailForm(ModelForm):
 class InfoByRateForm(ModelForm):
     class Meta:
         model = InfoByRate
-        fields = ['stage', 'name_stage_info', 'rate', 'note']
+        fields = ['methodology', 'stage', 'name_stage_info', 'rate', 'note']

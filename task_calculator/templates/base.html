@@ -1,17 +1,197 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --page-bg: #f5f7fb;
+            --ink: #172033;
+            --muted: #657087;
+            --line: #e5e9f1;
+            --brand: #3559d8;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--page-bg);
+            color: var(--ink);
+        }
+
+        .app-header {
+            background: #fff;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .navbar-brand {
+            color: var(--ink);
+            font-weight: 700;
+            letter-spacing: -.02em;
+        }
+
+        .navbar-brand:hover,
+        .nav-link.active {
+            color: var(--brand);
+        }
+
+        main.container {
+            max-width: 1240px;
+            padding-top: 2rem;
+            padding-bottom: 3rem;
+        }
+
+        .page-heading {
+            margin-bottom: 1.5rem;
+        }
+
+        .page-heading h1 {
+            margin-bottom: .35rem;
+            font-size: clamp(1.6rem, 3vw, 2.15rem);
+            font-weight: 700;
+            letter-spacing: -.03em;
+        }
+
+        .page-subtitle,
+        .text-muted {
+            color: var(--muted) !important;
+        }
+
+        .content-panel {
+            border: 1px solid var(--line);
+            border-radius: .85rem;
+            background: #fff;
+            box-shadow: 0 .25rem 1rem rgba(23, 32, 51, .035);
+        }
+
+        .table {
+            --bs-table-bg: transparent;
+            margin-bottom: 0;
+        }
+
+        .table thead th {
+            color: var(--muted);
+            font-size: .78rem;
+            font-weight: 700;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .table > :not(caption) > * > * {
+            padding: .9rem .85rem;
+            vertical-align: middle;
+        }
+
+        .form-control,
+        .form-select {
+            min-height: 2.75rem;
+            border-color: #d9deea;
+            border-radius: .55rem;
+        }
+
+        form input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+        form select,
+        form textarea {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 2.75rem;
+            padding: .55rem .75rem;
+            border: 1px solid #d9deea;
+            border-radius: .55rem;
+            background-color: #fff;
+        }
+
+        form textarea {
+            min-height: 7rem;
+        }
+
+        textarea.form-control {
+            min-height: 7rem;
+        }
+
+        .form-control:focus,
+        .form-select:focus {
+            border-color: #9aabf2;
+            box-shadow: 0 0 0 .2rem rgba(53, 89, 216, .12);
+        }
+
+        .form-label {
+            font-weight: 600;
+        }
+
+        .btn {
+            border-radius: .55rem;
+        }
+
+        .btn-primary {
+            --bs-btn-bg: var(--brand);
+            --bs-btn-border-color: var(--brand);
+            --bs-btn-hover-bg: #2949bd;
+            --bs-btn-hover-border-color: #2949bd;
+        }
+
+        .action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+        }
+
+        @media (max-width: 575.98px) {
+            main.container {
+                padding-top: 1.25rem;
+            }
+
+            .table > :not(caption) > * > * {
+                padding: .7rem;
+            }
+        }
+    </style>
     {% block head %}{% endblock %}
-    <title>{% block title %}{% endblock %}</title>
+    <title>{% block title %}Калькулятор трудозатрат{% endblock %}</title>
 </head>
 <body>
-    <div class="container mt-5">
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg container" aria-label="Основная навигация">
+            <a class="navbar-brand" href="{% url 'index' %}">Калькулятор задач</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#mainNavigation" aria-controls="mainNavigation"
+                    aria-expanded="false" aria-label="Открыть меню">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="mainNavigation">
+                <div class="navbar-nav me-auto">
+                    <a class="nav-link" href="{% url 'index' %}">Задачи</a>
+                    <a class="nav-link" href="{% url 'info_by_rate' %}">Методики</a>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    {% if user.is_authenticated %}
+                        <span class="small text-muted">{{ user.get_full_name|default:user.username }}</span>
+                        <form method="post" action="{% url 'logout' %}" class="m-0">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Выйти</button>
+                        </form>
+                    {% else %}
+                        <a href="{% url 'login' %}" class="btn btn-outline-primary btn-sm">Войти</a>
+                    {% endif %}
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
         {% block content %}{% endblock %}
-    </div>
+    </main>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

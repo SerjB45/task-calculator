@@ -18,9 +18,30 @@ class TypeStages(models.Model):
         return self.name_stage
 
 
+class Methodology(models.Model):
+    name = models.CharField(max_length=150, unique=True,
+                            verbose_name='Наименование методики')
+    description = models.TextField(verbose_name='Описание методики')
+
+    class Meta:
+        verbose_name = 'Методика'
+        verbose_name_plural = 'Методики'
+
+    def __str__(self):
+        return self.name
+
+
 class Task(models.Model):
     title = models.CharField(max_length=255, verbose_name='Название задачи')
     total_time = models.FloatField(default=0, verbose_name='Итоговое время')
+    methodology = models.ForeignKey(
+        Methodology,
+        on_delete=models.PROTECT,
+        related_name='tasks',
+        null=True,
+        blank=True,
+        verbose_name='Методика',
+    )
     customer = models.CharField(max_length=100, verbose_name='Заказчик',
                                 blank=True, null=True)
     created_at = models.DateTimeField(
@@ -77,6 +98,10 @@ class InfoByRate(models.Model):
     stage = models.TextField(verbose_name='Этап разработки')
     rate = models.TextField(verbose_name='Оценка')
     note = models.TextField(verbose_name='Примечание')
+    methodology = models.ForeignKey(Methodology,
+                                    on_delete=models.PROTECT,
+                                    related_name='estimates',
+                                    verbose_name='Методика')
     name_stage_info = models.ForeignKey(TypeStages,
                                         on_delete=models.DO_NOTHING,
                                         related_name='info_by_rate',

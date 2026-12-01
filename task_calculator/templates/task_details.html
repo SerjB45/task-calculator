@@ -1,41 +1,75 @@
 {% extends 'base.html' %}
-{% block title %}{{ task.title }}{% endblock %}
+
+{% block title %}{{ task.title }} — Задача{% endblock %}
 
 {% block content %}
-<h1>Задача № {{ task.id }}: {{ task.title }}</h1>
-<p>Итого часов: {{ task.total_time }}</p>
-<a href="{% url 'add_detail' task.id %}" class="btn btn-success">Добавить этап</a>
+<div class="page-heading d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+    <div>
+        <a href="{% url 'index' %}" class="small text-decoration-none">&larr; Все задачи</a>
+        <h1 class="mt-2">Задача №{{ task.id }}: {{ task.title }}</h1>
+        <p class="page-subtitle mb-0">
+            Методика: {{ task.methodology|default:"не выбрана" }}
+            {% if task.customer %}<span class="mx-2">·</span>Заказчик: {{ task.customer }}{% endif %}
+        </p>
+    </div>
+    {% if task.created_by == user or user.is_manager %}
+        <div class="action-buttons">
+            <a href="{% url 'edit_task' task.id %}" class="btn btn-outline-secondary">Изменить задачу</a>
+            <a href="{% url 'add_detail' task.id %}" class="btn btn-primary">Добавить этап</a>
+        </div>
+    {% endif %}
+</div>
 
-<h2>Этапы выполнения задачи:</h2>
-<table class="table table-striped">
-    <thead>
-        <tr>
-            <th scope="col">Этап</th>
-            <th scope="col">Стадия</th>
-            <th scope="col">Время</th>
-            <th scope="col">Действия</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for detail in details %}
-        <tr>
-            <td>{{ detail.stage }}</td>
-            <td>{{ detail.name_stage_task }}</td>
-            <td>
-                <span class="badge bg-primary rounded-pill">{{ detail.time_spent }} ч.</span>
-            </td>
-            <td>
-                {% if task.created_by == user or user.is_manager %}
-                    <a href="{% url 'edit_detail' detail.id %}" class="btn btn-warning btn-sm">Редактировать</a>
-                    <a href="{% url 'delete_detail' detail.id %}" class="btn btn-danger btn-sm">Удалить</a>
-                {% endif %}
-            </td>
-        </tr>
-        {% empty %}
-        <tr>
-            <td colspan="4">Нет этапов</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="content-panel p-3 p-md-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="small text-muted">Фактические трудозатраты</div>
+        <div class="fs-3 fw-bold">{{ task.total_time|floatformat:2 }} <span class="fs-6 fw-normal text-muted">ч.</span></div>
+    </div>
+    <div class="text-md-end">
+        <div class="small text-muted">Создана</div>
+        <div>{{ task.created_at|date:"d.m.Y H:i" }}</div>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h4 mb-0">Этапы задачи</h2>
+</div>
+
+<section class="content-panel">
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th scope="col">Этап</th>
+                    <th scope="col">Стадия</th>
+                    <th scope="col" class="text-end">Факт, ч</th>
+                    <th scope="col">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for detail in details %}
+                    <tr>
+                        <td class="fw-semibold">{{ detail.stage }}</td>
+                        <td>{{ detail.name_stage_task }}</td>
+                        <td class="text-end text-nowrap">{{ detail.time_spent|floatformat:2 }}</td>
+                        <td>
+                            {% if task.created_by == user or user.is_manager %}
+                                <div class="action-buttons">
+                                    <a href="{% url 'edit_detail' detail.id %}" class="btn btn-outline-secondary btn-sm">Изменить</a>
+                                    <a href="{% url 'delete_detail' detail.id %}" class="btn btn-outline-danger btn-sm">Удалить</a>
+                                </div>
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" class="py-5 text-center text-muted">Этапы пока не добавлены.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
 {% endblock %}

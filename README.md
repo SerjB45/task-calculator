@@ -3,10 +3,11 @@
 Django-приложение для задач, учета фактических трудозатрат, оценок по
 методикам и подготовки спецификаций на разработку.
 
-## Развертывание на Windows
+## Запуск приложения в Docker на Windows
 
-Требуются Python 3.12+, Docker Desktop с запущенным Linux-контейнерным движком
-и Docker Compose v2.
+Требуются Docker Desktop с запущенным Linux-контейнерным движком и Docker
+Compose v2. Backend запускается в контейнере Python 3.12 с Gunicorn; PostgreSQL
+работает в отдельном контейнере.
 
 1. Создайте локальный файл окружения из корня репозитория:
 
@@ -14,62 +15,72 @@ Django-приложение для задач, учета фактических
    Copy-Item .env.example .env
    ```
 
-2. Откройте `.env` и задайте свои секреты. Сгенерировать `SECRET_KEY` можно
-   командой:
+2. Откройте `.env` и задайте собственные `SECRET_KEY` и `DB_PASSWORD`.
+   Сгенерировать ключ Django можно так:
 
    ```powershell
    py -c "import secrets; print(secrets.token_urlsafe(50))"
    ```
 
-   Укажите полученное значение для `SECRET_KEY` и задайте длинный уникальный
-   `DB_PASSWORD`. Не добавляйте `.env` в систему контроля версий и не
-   используйте примерные значения в production.
+   Не добавляйте `.env` в Git и не используйте примерные значения на
+   production-системах.
 
-3. Создайте виртуальное окружение и установите зависимости:
-
-   ```powershell
-   py -m venv venv
-   .\venv\Scripts\python.exe -m pip install -r requirements.txt
-   ```
-
-4. Запустите PostgreSQL:
+3. Соберите образ backend и запустите оба сервиса:
 
    ```powershell
-   docker compose up -d db
+   docker compose up --build -d
    docker compose ps
+   docker compose logs -f web
    ```
 
-   Используется официальный облегченный образ `postgres:16-alpine`.
-   Данные базы хранятся на хосте в `data/postgres`, а не только внутри
-   контейнера. Каталог исключен из Git. Пересоздание контейнера не удаляет
-   данные в этом каталоге.
+   При запуске backend ожидает готовности PostgreSQL, применяет миграции и
+   запускается через Gunicorn. Приложение доступно по
+   <http://127.0.0.1:8000/>. Если порт занят, задайте другой `APP_PORT` в
+   `.env` и пересоздайте сервисы командой `docker compose up -d`.
 
-5. Создайте схему приложения и учетную запись администратора:
+4. Создайте администратора и загрузите методики:
 
    ```powershell
-   .\venv\Scripts\python.exe .\task_calculator\manage.py migrate
-   .\venv\Scripts\python.exe .\task_calculator\manage.py createsuperuser
+   docker compose exec web python manage.py createsuperuser
+   docker compose exec web python manage.py load_methodologies --dry-run
+   docker compose exec web python manage.py load_methodologies
    ```
 
-6. Запустите приложение:
+   Загрузчик методик проверяет CSV, создавая или обновляя методики, стадии,
+   пункты оценки и параметры автоматических расчетов.
 
-   ```powershell
-   .\venv\Scripts\python.exe .\task_calculator\manage.py runserver
-   ```
-
-   Откройте <http://127.0.0.1:8000/>. Django подключается к PostgreSQL по
-   адресу `127.0.0.1:5432` с параметрами из `.env`.
-
-Чтобы остановить базу, не удаляя данные:
+Для пересборки backend после изменения кода или зависимостей используйте
+`docker compose up --build -d web`. Просмотр журналов:
 
 ```powershell
-docker compose stop db
+docker compose logs -f web
+docker compose logs -f db
 ```
 
-Для повторного запуска используйте `docker compose start db`. Команда
-`docker compose down` также не удаляет bind-volume `data/postgres`; не удаляйте
-этот каталог, если требуется сохранить базу. Перед обновлением или переносом
-базы сделайте резервную копию.
+Остановить контейнеры можно командами `docker compose stop` (контейнеры
+останутся) или `docker compose down` (контейнеры и сеть будут удалены).
+Данные PostgreSQL сохраняются в `data/postgres` на хосте; эти команды каталог
+не удаляют. Не используйте `docker compose down -v` и не удаляйте каталог,
+если требуется сохранить базу. Перед обновлением или переносом базы сделайте
+резервную копию.
+
+### Локальный запуск backend без Docker
+
+Для разработки можно запустить Django на хосте, оставив в Docker только
+PostgreSQL. Скопируйте `.env.example` в `.env`, задайте секреты, затем
+установите зависимости и запустите базу:
+
+```powershell
+py -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+docker compose up -d db
+.\venv\Scripts\python.exe .\task_calculator\manage.py migrate
+.\venv\Scripts\python.exe .\task_calculator\manage.py createsuperuser
+.\venv\Scripts\python.exe .\task_calculator\manage.py runserver
+```
+
+В этом режиме Django подключается к опубликованному порту PostgreSQL на хосте
+с `DB_HOST` и `DB_PORT` из `.env`. Откройте <http://127.0.0.1:8000/>.
 
 ## Подключение через DBeaver или другую программу
 
@@ -91,31 +102,36 @@ docker compose stop db
 
 ## Переменные окружения
 
-Настройки PostgreSQL задаются в корневом `.env`:
+Настройки задаются в корневом `.env`:
 
 | Переменная | Назначение | Значение по умолчанию |
 |---|---|---|
 | `SECRET_KEY` | Секрет Django | обязательный параметр |
+| `DJANGO_DEBUG` | Режим отладки Django | `False` в Docker, `True` в `.env.example` |
+| `DJANGO_ALLOWED_HOSTS` | Список разрешенных Host, через запятую | `127.0.0.1,localhost` |
+| `APP_PORT` | Порт приложения на хосте | `8000` |
 | `DB_ENGINE` | Движок БД; `sqlite` используется только для экспорта старой БД | PostgreSQL |
 | `DB_NAME` | Имя базы | `taskcalculator` |
 | `DB_USER` | Пользователь PostgreSQL | `taskcalculator` |
 | `DB_PASSWORD` | Пароль пользователя PostgreSQL | задайте вручную |
-| `DB_HOST` | Адрес PostgreSQL для Django | `127.0.0.1` |
+| `DB_HOST` | Адрес PostgreSQL для локального запуска Django | `127.0.0.1` |
 | `DB_PORT` | Порт PostgreSQL на хосте | `5432` |
 
-Эти же `DB_NAME`, `DB_USER` и `DB_PASSWORD` используются Compose для
-инициализации контейнера. После изменения учетных данных в `.env` уже
-инициализированная PostgreSQL-база автоматически не переинициализируется:
-измените роль/пароль в PostgreSQL либо создайте чистый каталог данных только
-если старые данные можно безвозвратно удалить.
+Значения `DB_NAME`, `DB_USER` и `DB_PASSWORD` используются Compose для
+инициализации PostgreSQL и подключения backend. В сети Compose backend
+подключается к `db:5432` независимо от `DB_HOST`/`DB_PORT` хоста. Порт БД
+публикуется на loopback-интерфейсе Windows для локального запуска Django и
+DBeaver. После изменения учетных данных в `.env` уже инициализированная
+PostgreSQL-база автоматически не переинициализируется: обновите роль/пароль
+внутри БД; не удаляйте данные для смены пароля.
 
 ## Заполнение методик оценки
 
-После запуска миграций загрузите справочники и оценочные пункты:
+После запуска приложения в Docker загрузите справочники и оценочные пункты:
 
 ```powershell
-.\venv\Scripts\python.exe .\task_calculator\manage.py load_methodologies --dry-run
-.\venv\Scripts\python.exe .\task_calculator\manage.py load_methodologies
+docker compose exec web python manage.py load_methodologies --dry-run
+docker compose exec web python manage.py load_methodologies
 ```
 
 Команда проверяет CSV до записи, затем идемпотентно создает или обновляет

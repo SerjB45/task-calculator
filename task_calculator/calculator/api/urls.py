@@ -8,6 +8,11 @@ urlpatterns = [
     path('create-task/', views.create_task, name='create_task'),
     path('task/<int:pk>/', views.task_details, name='task_details'),
     path('detail/<int:pk>/', views.detail_details, name='detail_details'),
+    path(
+        'detail/<int:pk>/estimate/',
+        views.calculate_detail_estimate,
+        name='calculate_detail_estimate',
+    ),
     path('task/<int:pk>/assign/', views.assign_task, name='assign_task'),
     path('task/<int:pk>/claim/', views.claim_task, name='claim_task'),
     path(

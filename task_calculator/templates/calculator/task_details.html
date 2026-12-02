@@ -89,6 +89,7 @@
         <table class="table table-hover">
             <thead>
                 <tr>
+                    <th scope="col">№</th>
                     <th scope="col">Этап</th>
                     <th scope="col">Стадия</th>
                     <th scope="col">Исполнитель</th>
@@ -101,6 +102,7 @@
             <tbody>
                 {% for detail in details %}
                     <tr>
+                        <td>{{ detail.task_order.number }}</td>
                         <td class="fw-semibold">{{ detail.stage }}</td>
                         <td>{{ detail.name_stage_task }}</td>
                         <td>{{ detail.assigned_to|default:task.assigned_to|default:"не назначен" }}</td>
@@ -116,6 +118,10 @@
                                 <a href="{% url 'detail_details' detail.id %}"
                                    class="btn btn-outline-primary btn-sm">Подробнее</a>
                             {% if can_edit_task %}
+                                {% if detail.calculation_rule %}
+                                    <a href="{% url 'calculate_detail_estimate' detail.id %}"
+                                       class="btn btn-outline-warning btn-sm">Рассчитать</a>
+                                {% endif %}
                                 <a href="{% url 'edit_detail' detail.id %}"
                                    class="btn btn-outline-secondary btn-sm">Изменить</a>
                             {% endif %}
@@ -134,7 +140,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="7" class="py-5 text-center text-muted">Этапы пока не добавлены.</td>
+                        <td colspan="8" class="py-5 text-center text-muted">Этапы пока не добавлены.</td>
                     </tr>
                 {% endfor %}
             </tbody>

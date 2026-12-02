@@ -1,10 +1,12 @@
-from django.db.models import Prefetch, Sum
+from decimal import Decimal
+
+from django.db.models import F, Max, Prefetch, Sum
 from django.utils import timezone
 
 from methodologies.models import InfoByRate
 from task_tracking.models import TimeEntry
 
-from .models import Task, TaskDetail
+from .models import Task, TaskDetail, TaskDetailOrder
 
 
 def task_list(filters=None):
@@ -28,7 +30,8 @@ def task_list(filters=None):
 def get_task_for_report(task_id):
     details = TaskDetail.objects.select_related(
         'name_stage_task',
-    ).order_by('name_stage_task__numb', 'id')
+        'task_order',
+    ).order_by('task_order__number', 'id')
     return Task.objects.select_related(
         'methodology',
     ).prefetch_related(
@@ -50,9 +53,10 @@ def get_task_details_page(task_id, detail_filters=None):
     details = TaskDetail.objects.select_related(
         'name_stage_task',
         'assigned_to',
+        'task_order',
     ).prefetch_related(
         Prefetch('time_entries', queryset=time_entries),
-    ).order_by('name_stage_task__numb', 'id')
+    ).order_by('task_order__number', 'id')
     detail_filters = detail_filters or {}
     if detail_filters.get('assigned_to'):
         details = details.filter(assigned_to=detail_filters['assigned_to'])
@@ -88,6 +92,61 @@ def get_task_detail(task_detail_id):
     ).get(pk=task_detail_id)
 
 
+def get_task_detail_calculation_rule(detail):
+    return InfoByRate.objects.filter(
+        methodology_id=detail.task.methodology_id,
+        stage=detail.stage,
+    ).first()
+
+
+def get_task_detail_calculation_rules(task, details):
+    rules = InfoByRate.objects.filter(
+        methodology_id=task.methodology_id,
+        stage__in={detail.stage for detail in details},
+    ).exclude(
+        calculation_type=InfoByRate.CalculationType.MANUAL,
+    )
+    return {rule.stage: rule for rule in rules}
+
+
+def get_task_base_estimate(detail):
+    base_rules = InfoByRate.objects.filter(
+        methodology_id=detail.task.methodology_id,
+        calculation_type__in=(
+            InfoByRate.CalculationType.BASE,
+            InfoByRate.CalculationType.AI_MULTIPLIER,
+        ),
+    ).values_list('stage', 'calculation_type')
+    rules_by_stage = dict(base_rules)
+    if not rules_by_stage:
+        return None
+    base_details = TaskDetail.objects.filter(
+        task_id=detail.task_id,
+        stage__in=rules_by_stage,
+        estimated_time__isnull=False,
+    ).exclude(pk=detail.pk).order_by('pk')
+    for base_detail in base_details:
+        calculation_type = rules_by_stage[base_detail.stage]
+        if calculation_type == InfoByRate.CalculationType.AI_MULTIPLIER:
+            base_hours = base_detail.estimate_inputs.get('base_hours')
+            if base_hours is not None:
+                return Decimal(base_hours)
+        return base_detail.estimated_time
+    return None
+
+
+def get_task_estimated_total_excluding_detail(detail):
+    return (
+        TaskDetail.objects.filter(
+            task_id=detail.task_id,
+            estimated_time__isnull=False,
+        ).exclude(pk=detail.pk).aggregate(
+            total=Sum('estimated_time'),
+        )['total']
+        or 0
+    )
+
+
 def get_task_for_assignment(task_id):
     return Task.objects.select_related('assigned_to').get(pk=task_id)
 
@@ -106,6 +165,46 @@ def save_task(task):
 
 def create_task_details(details):
     return TaskDetail.objects.bulk_create(details)
+
+
+def create_task_detail_orders(orders):
+    return TaskDetailOrder.objects.bulk_create(orders)
+
+
+def get_task_detail_order(task_detail_id):
+    return TaskDetailOrder.objects.filter(
+        task_detail_id=task_detail_id,
+    ).first()
+
+
+def save_task_detail_order(order):
+    order.save()
+    return order
+
+
+def get_task_detail_orders(task_id):
+    return TaskDetailOrder.objects.filter(
+        task_detail__task_id=task_id,
+    ).select_related(
+        'task_detail__name_stage_task',
+    )
+
+
+def next_task_detail_order_number(task_id=None):
+    orders = TaskDetailOrder.objects.all()
+    if task_id is not None:
+        orders = orders.filter(task_id=task_id)
+    return (orders.aggregate(max_number=Max('number'))['max_number'] or 0) + 1
+
+
+def save_task_detail_orders(orders):
+    return TaskDetailOrder.objects.bulk_update(orders, ('number', 'task'))
+
+
+def shift_task_detail_order_numbers(orders, offset):
+    return TaskDetailOrder.objects.filter(
+        pk__in=[order.pk for order in orders],
+    ).update(number=F('number') + offset)
 
 
 def assign_default_task_details(

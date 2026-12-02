@@ -7,6 +7,7 @@ from calculator.services import (
     create_task_with_methodology,
     update_task_detail,
 )
+from calculator.models import TaskDetailOrder
 
 from . import repositories
 
@@ -51,7 +52,12 @@ def save_specification_item(item, actor, *, is_new=False):
     if item.task_detail_id:
         item.task_detail.stage = item.title
         item.task_detail.description = item.description
-        update_task_detail(item.task_detail, actor)
+        update_task_detail(
+            item.task_detail,
+            actor,
+            order_source=TaskDetailOrder.Source.SPECIFICATION,
+            order_source_position=item.position,
+        )
     return item
 
 
@@ -118,7 +124,12 @@ def transfer_specification(specification, task, development_stage, actor):
             detail.name_stage_task = development_stage
             detail.stage = item.title
             detail.description = item.description
-            update_task_detail(detail, actor)
+            update_task_detail(
+                detail,
+                actor,
+                order_source=TaskDetailOrder.Source.SPECIFICATION,
+                order_source_position=item.position,
+            )
         else:
             detail = create_task_detail(
                 task=task,
@@ -128,6 +139,8 @@ def transfer_specification(specification, task, development_stage, actor):
                 estimated_time=None,
                 time_spent=0,
                 actor=actor,
+                order_source=TaskDetailOrder.Source.SPECIFICATION,
+                order_source_position=item.position,
             )
             item.task_detail = detail
             item.updated_by = actor

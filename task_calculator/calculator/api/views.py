@@ -9,6 +9,7 @@ from ..forms import (
     TaskAssignmentForm,
     TaskDetailForm,
     TaskDetailFilterForm,
+    StageEstimateForm,
     TaskEditForm,
     TaskForm,
     TaskListFilterForm,
@@ -20,6 +21,7 @@ from ..reports import build_task_workload_report
 from ..services import (
     assign_task as assign_task_service,
     claim_task as claim_task_service,
+    calculate_stage_estimate,
     create_task_detail,
     create_task_with_methodology,
     delete_task as delete_task_service,
@@ -27,6 +29,7 @@ from ..services import (
     get_editable_task,
     update_task as update_task_service,
     update_task_detail,
+    save_stage_estimate,
 )
 from task_tracking import repositories as task_tracking_repositories
 from task_tracking.services import (
@@ -95,7 +98,12 @@ def task_details(request, pk):
     except Task.DoesNotExist as error:
         raise Http404 from error
     details = list(task.details.all())
+    calculation_rules = repositories.get_task_detail_calculation_rules(
+        task,
+        details,
+    )
     for detail in details:
+        detail.calculation_rule = calculation_rules.get(detail.stage)
         detail.can_work_on_detail = (
             can_edit_task(request.user, task)
             or detail.assigned_to_id == request.user.pk
@@ -166,6 +174,97 @@ def detail_details(request, pk):
                     logged_by_id=request.user.pk,
                 ).exists()
             ),
+        },
+    )
+
+
+@login_required
+def calculate_detail_estimate(request, pk):
+    if request.method not in ('GET', 'POST'):
+        raise PermissionDenied
+    try:
+        detail = repositories.get_task_detail(pk)
+    except TaskDetail.DoesNotExist as error:
+        raise Http404 from error
+    if not can_edit_task(request.user, detail.task):
+        raise PermissionDenied
+    calculation_rule = repositories.get_task_detail_calculation_rule(detail)
+    if (
+        calculation_rule is None
+        or calculation_rule.calculation_type
+        == calculation_rule.CalculationType.MANUAL
+    ):
+        messages.info(
+            request,
+            'Для этого этапа нет автоматического правила; '
+            'укажите оценку вручную.',
+        )
+        return redirect('edit_detail', pk=detail.pk)
+
+    base_hours = repositories.get_task_base_estimate(detail)
+    form = StageEstimateForm(
+        request.POST or None,
+        calculation_rule=calculation_rule,
+        base_hours=base_hours,
+        initial={
+            'estimated_time': detail.estimated_time,
+            **detail.estimate_inputs,
+        },
+    )
+    calculated = False
+    if request.method == 'POST' and form.is_valid():
+        action = request.POST.get('action')
+        if action == 'calculate':
+            try:
+                estimate = calculate_stage_estimate(
+                    calculation_rule,
+                    form.cleaned_data,
+                    repositories.get_task_estimated_total_excluding_detail(
+                        detail,
+                    ),
+                )
+            except ValueError as error:
+                form.add_error(None, str(error))
+            else:
+                posted_data = request.POST.copy()
+                posted_data['estimated_time'] = str(estimate)
+                form = StageEstimateForm(
+                    posted_data,
+                    calculation_rule=calculation_rule,
+                    base_hours=base_hours,
+                )
+                calculated = True
+        elif action == 'save':
+            estimated_time = form.cleaned_data.get('estimated_time')
+            if estimated_time is None:
+                form.add_error(
+                    'estimated_time',
+                    'Укажите или рассчитайте плановую оценку.',
+                )
+            else:
+                save_stage_estimate(
+                    detail,
+                    estimated_time,
+                    form.cleaned_data,
+                    request.user,
+                )
+                messages.success(
+                    request,
+                    'Плановая оценка этапа сохранена.',
+                )
+                return redirect('task_details', pk=detail.task_id)
+        else:
+            form.add_error(None, 'Неизвестное действие.')
+
+    return render(
+        request,
+        'calculator/calculate_detail_estimate.html',
+        {
+            'detail': detail,
+            'form': form,
+            'calculation_rule': calculation_rule,
+            'base_hours_from_task': base_hours,
+            'calculated': calculated,
         },
     )
 

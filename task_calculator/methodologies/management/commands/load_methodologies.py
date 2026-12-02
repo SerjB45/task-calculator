@@ -1,4 +1,5 @@
 import csv
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -12,6 +13,7 @@ DATA_DIR = settings.BASE_DIR
 METHODOLOGIES_FILE = DATA_DIR / 'calculator_methodologies.csv'
 STAGES_FILE = DATA_DIR / 'calculator_methodology_stages.csv'
 CLASSIC_ESTIMATES_FILE = DATA_DIR / 'calculator_infobyrate.csv'
+CALCULATIONS_FILE = DATA_DIR / 'calculator_methodology_calculations.csv'
 
 
 def read_csv(path, required_columns, optional_columns=()):
@@ -35,8 +37,10 @@ def read_csv(path, required_columns, optional_columns=()):
             raise CommandError(
                 f'{path.name}:{line_number}: unexpected extra CSV columns.'
             )
+        for column in row:
+            row[column] = (row[column] or '').strip()
         for column in required_columns:
-            if not (row.get(column) or '').strip():
+            if not row[column]:
                 raise CommandError(
                     f'{path.name}:{line_number}: {column} cannot be empty.'
                 )
@@ -69,11 +73,22 @@ def load_catalog():
         ),
         optional_columns=('legacy_stage',),
     )
+    calculations = read_csv(
+        CALCULATIONS_FILE,
+        ('methodology_code', 'stage', 'calculation_type'),
+        optional_columns=(
+            'min_percent',
+            'max_percent',
+            'default_percent',
+            'minimum_hours',
+            'default_multiplier',
+        ),
+    )
     if not methodologies or not stages or not estimates:
         raise CommandError('Methodology and stage CSV files must not be empty.')
 
     methods_by_code = {}
-    required_codes = {'classic', 'ai', 'pert'}
+    required_codes = {'classic', 'ai', 'pert', 'free'}
     for row in methodologies:
         if row['code'] in methods_by_code:
             raise CommandError(
@@ -132,6 +147,93 @@ def load_catalog():
         seen_estimates.add(key)
         row['stage_number'] = stage_number
 
+    estimate_keys = {
+        (row['methodology_code'], row['stage'])
+        for row in estimates
+    }
+    calculations_by_key = {}
+    supported_calculation_types = {
+        'base',
+        'percent',
+        'minimum_percent',
+        'coordination',
+        'ai_multiplier',
+        'pert',
+    }
+    for row in calculations:
+        key = (row['methodology_code'], row['stage'])
+        if key in calculations_by_key:
+            raise CommandError(
+                f'{CALCULATIONS_FILE.name}: duplicate calculation rule '
+                f'for {row["methodology_code"]!r}, {row["stage"]!r}.'
+            )
+        if key[0] not in methods_by_code:
+            raise CommandError(
+                f'{CALCULATIONS_FILE.name}: unknown methodology '
+                f'code {key[0]!r}.'
+            )
+        if key not in estimate_keys:
+            raise CommandError(
+                f'{CALCULATIONS_FILE.name}: unknown estimate stage '
+                f'{key[1]!r}.'
+            )
+        if row['calculation_type'] not in supported_calculation_types:
+            raise CommandError(
+                f'{CALCULATIONS_FILE.name}: unsupported calculation type '
+                f'{row["calculation_type"]!r}.'
+            )
+
+        parameters = {}
+        for parameter in (
+            'min_percent',
+            'max_percent',
+            'default_percent',
+            'minimum_hours',
+            'default_multiplier',
+        ):
+            value = row.get(parameter)
+            if value:
+                try:
+                    parameters[parameter] = Decimal(value)
+                except InvalidOperation as error:
+                    raise CommandError(
+                        f'{CALCULATIONS_FILE.name}: invalid {parameter} '
+                        f'value {value!r} for {row["stage"]!r}.'
+                    ) from error
+        if row['calculation_type'] in {'percent', 'minimum_percent'}:
+            required = {'min_percent', 'max_percent', 'default_percent'}
+            if not required.issubset(parameters):
+                raise CommandError(
+                    f'{CALCULATIONS_FILE.name}: percentage calculation for '
+                    f'{row["stage"]!r} needs min, max and default values.'
+                )
+            minimum = parameters['min_percent']
+            maximum = parameters['max_percent']
+            default = parameters['default_percent']
+            if minimum < 0 or minimum > default or default > maximum:
+                raise CommandError(
+                    f'{CALCULATIONS_FILE.name}: invalid percentage range '
+                    f'for {row["stage"]!r}.'
+                )
+            if (
+                row['calculation_type'] == 'minimum_percent'
+                and 'minimum_hours' not in parameters
+            ):
+                raise CommandError(
+                    f'{CALCULATIONS_FILE.name}: minimum_hours is required '
+                    f'for {row["stage"]!r}.'
+                )
+        if (
+            row['calculation_type'] == 'ai_multiplier'
+            and 'default_multiplier' not in parameters
+        ):
+            raise CommandError(
+                f'{CALCULATIONS_FILE.name}: default_multiplier is required '
+                f'for {row["stage"]!r}.'
+            )
+        row['parameters'] = parameters
+        calculations_by_key[key] = row
+
     codes_with_estimates = {row['methodology_code'] for row in estimates}
     missing_estimates = {
         code
@@ -156,7 +258,7 @@ def load_catalog():
             f'rows: {", ".join(sorted(unexpected_estimates))}.'
         )
 
-    return methodologies, stages_by_number, estimates
+    return methodologies, stages_by_number, estimates, calculations_by_key
 
 
 class Command(BaseCommand):
@@ -170,13 +272,15 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        methodologies, stages, estimates = load_catalog()
+        methodologies, stages, estimates, calculations = load_catalog()
         if options['dry_run']:
             self.stdout.write(
                 self.style.SUCCESS(
                     f'CSV validation successful: {len(methodologies)} '
                     f'methodologies, {len(stages)} stages, '
-                    f'{len(estimates)} estimates. No database changes made.'
+                    f'{len(estimates)} estimates, and '
+                    f'{len(calculations)} calculation rules. '
+                    'No database changes made.'
                 )
             )
             return
@@ -233,7 +337,7 @@ class Command(BaseCommand):
                     ).first()
 
                 if estimate is None:
-                    InfoByRate.objects.create(
+                    estimate = InfoByRate(
                         methodology=method,
                         stage=item['stage'],
                         name_stage_info=stage,
@@ -245,11 +349,31 @@ class Command(BaseCommand):
                     estimate.name_stage_info = stage
                     estimate.rate = item['rate']
                     estimate.note = item['note']
-                    estimate.save()
+                calculation = calculations.get(
+                    (item['methodology_code'], item['stage']),
+                )
+                estimate.calculation_type = (
+                    calculation['calculation_type']
+                    if calculation
+                    else InfoByRate.CalculationType.MANUAL
+                )
+                parameters = (
+                    calculation['parameters'] if calculation else {}
+                )
+                for parameter in (
+                    'min_percent',
+                    'max_percent',
+                    'default_percent',
+                    'minimum_hours',
+                    'default_multiplier',
+                ):
+                    setattr(estimate, parameter, parameters.get(parameter))
+                estimate.save()
 
         self.stdout.write(
             self.style.SUCCESS(
                 f'Loaded {len(methodologies)} methodologies, '
-                f'{len(stages)} stages, and {len(estimates)} estimates.'
+                f'{len(stages)} stages, {len(estimates)} estimates, and '
+                f'{len(calculations)} calculation rules.'
             )
         )

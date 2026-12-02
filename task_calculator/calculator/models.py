@@ -108,6 +108,11 @@ class TaskDetail(AuditedModel):
         blank=True,
         verbose_name='Плановая оценка, ч',
     )
+    estimate_inputs = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Параметры расчета оценки',
+    )
     time_spent = models.FloatField(
         verbose_name='Время, потраченное на этот этап',
     )
@@ -124,3 +129,47 @@ class TaskDetail(AuditedModel):
 
     def __str__(self):
         return f'{self.stage}: {self.time_spent}'
+
+
+class TaskDetailOrder(models.Model):
+    class Source(models.TextChoices):
+        SPECIFICATION = 'specification', 'Спецификация'
+        MANUAL = 'manual', 'Создан вручную'
+        METHODOLOGY = 'methodology', 'Методика'
+
+    task = models.ForeignKey(
+        Task,
+        on_delete=models.CASCADE,
+        related_name='detail_orders',
+        verbose_name='Задача',
+    )
+    task_detail = models.OneToOneField(
+        TaskDetail,
+        on_delete=models.CASCADE,
+        related_name='task_order',
+        verbose_name='Этап задачи',
+    )
+    number = models.PositiveIntegerField(verbose_name='№')
+    source = models.CharField(
+        max_length=20,
+        choices=Source.choices,
+        default=Source.MANUAL,
+        verbose_name='Источник этапа',
+    )
+    source_position = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name='Порядок в источнике',
+    )
+
+    class Meta:
+        db_table = 'calculator_taskdetailorder'
+        ordering = ('number',)
+        constraints = [
+            models.UniqueConstraint(
+                fields=('task', 'number'),
+                name='unique_task_detail_order_number',
+            ),
+        ]
+        verbose_name = 'Порядок этапа задачи'
+        verbose_name_plural = 'Порядок этапов задачи'

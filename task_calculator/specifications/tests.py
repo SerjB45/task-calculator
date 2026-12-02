@@ -6,7 +6,12 @@ from docx import Document
 from methodologies.models import Methodology
 from users.models import MyUser
 
-from calculator.models import Task, TaskDetail, TypeStages
+from calculator.models import (
+    Task,
+    TaskDetail,
+    TaskDetailOrder,
+    TypeStages,
+)
 
 from .models import Specification
 
@@ -181,6 +186,59 @@ class SpecificationWorkflowTests(TestCase):
         self.assertEqual(str(detail.estimated_time), '4.50')
         self.assertEqual(detail.time_spent, 0)
         self.assertEqual(self.task.details.count(), 1)
+
+    def test_transferred_items_follow_specification_position(self):
+        specification, later_item = self.create_specification_with_item()
+        response = self.client.post(
+            f'/specifications/items/{later_item.pk}/edit/',
+            {
+                'title': later_item.title,
+                'description': later_item.description,
+                'position': 2,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post(
+            f'/specifications/{specification.pk}/items/add/',
+            {
+                'title': 'Earlier specification item',
+                'description': 'This item should appear first.',
+                'position': 1,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        earlier_item = specification.items.get(
+            title='Earlier specification item',
+        )
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/transfer/',
+            {
+                'task': self.task.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        ordered_details = self.task.details.select_related(
+            'task_order',
+        ).order_by('task_order__number')
+        self.assertEqual(
+            list(ordered_details.values_list('stage', flat=True)),
+            [earlier_item.title, later_item.title],
+        )
+        self.assertEqual(
+            list(
+                ordered_details.values_list(
+                    'task_order__source',
+                    'task_order__source_position',
+                )
+            ),
+            [
+                (TaskDetailOrder.Source.SPECIFICATION, 1),
+                (TaskDetailOrder.Source.SPECIFICATION, 2),
+            ],
+        )
 
     def test_exports_complete_docx_specification_with_estimate(self):
         specification, item = self.create_specification_with_item()

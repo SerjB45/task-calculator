@@ -1,3 +1,4 @@
+from decimal import Decimal
 from io import BytesIO
 from io import StringIO
 
@@ -8,7 +9,7 @@ from openpyxl import load_workbook
 from methodologies.models import InfoByRate, Methodology
 from users.models import MyUser
 
-from .models import Task, TaskDetail, TypeStages
+from .models import Task, TaskDetail, TaskDetailOrder, TypeStages
 from .forms import TaskForm
 from .services import (
     create_task_detail,
@@ -17,6 +18,146 @@ from .services import (
     update_task_detail,
 )
 from task_tracking.models import TaskDetailStatusHistory, TaskStatusHistory
+
+
+class TaskDetailOrderingTests(TestCase):
+    def setUp(self):
+        self.user = MyUser.objects.create_user(
+            username='ordering-user',
+            password='password',
+        )
+        self.methodology = Methodology.objects.create(
+            name='Ordering methodology',
+            description='Methodology used to test stage ordering',
+        )
+        self.first_stage = TypeStages.objects.create(
+            numb=1,
+            name_stage='Analysis',
+        )
+        self.second_stage = TypeStages.objects.create(
+            numb=2,
+            name_stage='Development',
+        )
+        InfoByRate.objects.create(
+            methodology=self.methodology,
+            name_stage_info=self.first_stage,
+            stage='Methodology estimate',
+            rate='1',
+            note='',
+        )
+
+    def create_detail(
+        self,
+        task,
+        title,
+        stage,
+        *,
+        source=TaskDetailOrder.Source.MANUAL,
+        source_position=None,
+    ):
+        return create_task_detail(
+            task=task,
+            actor=self.user,
+            stage=title,
+            name_stage_task=stage,
+            time_spent=0,
+            order_source=source,
+            order_source_position=source_position,
+        )
+
+    def test_orders_by_stage_then_spec_manual_and_methodology(self):
+        task = create_task_with_methodology(
+            Task(title='Task ordering test', methodology=self.methodology),
+            self.user,
+        )
+        self.create_detail(
+            task,
+            'Specification second',
+            self.first_stage,
+            source=TaskDetailOrder.Source.SPECIFICATION,
+            source_position=2,
+        )
+        self.create_detail(
+            task,
+            'Manual first',
+            self.first_stage,
+        )
+        self.create_detail(
+            task,
+            'Specification first',
+            self.first_stage,
+            source=TaskDetailOrder.Source.SPECIFICATION,
+            source_position=1,
+        )
+        self.create_detail(
+            task,
+            'Manual second',
+            self.first_stage,
+        )
+        self.create_detail(
+            task,
+            'Later stage',
+            self.second_stage,
+        )
+
+        details = task.details.select_related(
+            'task_order',
+        ).order_by('task_order__number')
+        self.assertEqual(
+            list(details.values_list('stage', flat=True)),
+            [
+                'Specification first',
+                'Specification second',
+                'Manual first',
+                'Manual second',
+                'Methodology estimate',
+                'Later stage',
+            ],
+        )
+        self.assertEqual(
+            list(details.values_list('task_order__number', flat=True)),
+            [1, 2, 3, 4, 5, 6],
+        )
+        self.client.force_login(self.user)
+        response = self.client.get(f'/task/{task.pk}/')
+        self.assertContains(response, '<th scope="col">№</th>', html=True)
+        self.assertEqual(
+            [detail.task_order.number for detail in response.context['details']],
+            [1, 2, 3, 4, 5, 6],
+        )
+
+    def test_recalculates_numbers_after_addition_and_deletion(self):
+        task = create_task_with_methodology(
+            Task(title='Task resequencing test', methodology=self.methodology),
+            self.user,
+        )
+        later_stage_detail = self.create_detail(
+            task,
+            'Later stage',
+            self.second_stage,
+        )
+        new_first_stage_detail = self.create_detail(
+            task,
+            'New first-stage detail',
+            self.first_stage,
+        )
+
+        later_stage_detail.refresh_from_db()
+        new_first_stage_detail.refresh_from_db()
+        self.assertEqual(new_first_stage_detail.task_order.number, 1)
+        self.assertEqual(
+            task.details.get(stage='Methodology estimate').task_order.number,
+            2,
+        )
+        self.assertEqual(later_stage_detail.task_order.number, 3)
+
+        delete_task_detail(new_first_stage_detail, self.user)
+        later_stage_detail.refresh_from_db()
+        self.assertEqual(
+            task.details.get(stage='Methodology estimate').task_order.number,
+            1,
+        )
+        self.assertEqual(later_stage_detail.task_order.number, 2)
 
 
 class TaskAssignmentPermissionTests(TestCase):
@@ -257,6 +398,143 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertNotContains(response, 'Other status')
         self.assertNotContains(response, self.detail.stage)
 
+    def test_percentage_stage_estimate_can_be_calculated_and_manually_adjusted(
+        self,
+    ):
+        base_rule = InfoByRate.objects.create(
+            methodology=self.task.methodology,
+            stage='Base implementation',
+            rate='Base hours',
+            note='Enter the direct implementation estimate.',
+            calculation_type=InfoByRate.CalculationType.BASE,
+            name_stage_info=self.stage,
+        )
+        base_detail = TaskDetail.objects.create(
+            task=self.task,
+            stage=base_rule.stage,
+            estimated_time='20.00',
+            time_spent=0,
+            name_stage_task=self.stage,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+        rule = InfoByRate.objects.create(
+            methodology=self.task.methodology,
+            stage=self.detail.stage,
+            rate='10% of B',
+            note='Percentage test.',
+            calculation_type=InfoByRate.CalculationType.PERCENT,
+            min_percent='5',
+            max_percent='15',
+            default_percent='10',
+            name_stage_info=self.stage,
+        )
+        self.client.force_login(self.creator)
+
+        estimate_page = self.client.get(
+            f'/detail/{self.detail.pk}/estimate/',
+        )
+        self.assertEqual(
+            estimate_page.context['form']['base_hours'].value(),
+            Decimal('20.00'),
+        )
+
+        task_page = self.client.get(f'/task/{self.task.pk}/')
+        self.assertContains(task_page, 'Рассчитать')
+
+        response = self.client.post(
+            f'/detail/{self.detail.pk}/estimate/',
+            {
+                'base_hours': '20',
+                'percent': '10',
+                'action': 'calculate',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Оценка рассчитана')
+        self.assertEqual(
+            response.context['form']['estimated_time'].value(),
+            '2.00',
+        )
+
+        response = self.client.post(
+            f'/detail/{self.detail.pk}/estimate/',
+            {
+                'base_hours': '20',
+                'percent': '10',
+                'estimated_time': '2.50',
+                'action': 'save',
+            },
+        )
+        self.assertRedirects(
+            response,
+            f'/task/{self.task.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.detail.refresh_from_db()
+        base_detail.refresh_from_db()
+        self.assertEqual(str(self.detail.estimated_time), '2.50')
+        self.assertEqual(str(base_detail.estimated_time), '20.00')
+        self.assertEqual(self.detail.estimate_inputs['base_hours'], '20')
+        self.assertEqual(self.detail.estimate_inputs['percent'], '10')
+
+    def test_pert_stage_calculates_expected_estimate(self):
+        InfoByRate.objects.create(
+            methodology=self.task.methodology,
+            stage=self.detail.stage,
+            rate='E = (O + 4M + P) / 6',
+            note='PERT test.',
+            calculation_type=InfoByRate.CalculationType.PERT,
+            name_stage_info=self.stage,
+        )
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            f'/detail/{self.detail.pk}/estimate/',
+            {
+                'optimistic_hours': '2',
+                'most_likely_hours': '4',
+                'pessimistic_hours': '8',
+                'action': 'calculate',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context['form']['estimated_time'].value(),
+            '4.33',
+        )
+
+    def test_percentage_stage_rejects_value_outside_rule_range(self):
+        InfoByRate.objects.create(
+            methodology=self.task.methodology,
+            stage=self.detail.stage,
+            rate='5-15% of B',
+            note='Percentage test.',
+            calculation_type=InfoByRate.CalculationType.PERCENT,
+            min_percent='5',
+            max_percent='15',
+            default_percent='10',
+            name_stage_info=self.stage,
+        )
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            f'/detail/{self.detail.pk}/estimate/',
+            {
+                'base_hours': '20',
+                'percent': '20',
+                'action': 'calculate',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFormError(
+            response.context['form'],
+            'percent',
+            'Значение должно быть в диапазоне 5.00–15.00%.',
+        )
+
     def test_task_edit_and_stage_changes_are_restricted(self):
         self.client.force_login(self.other_user)
         response = self.client.post(
@@ -492,6 +770,12 @@ class LoadMethodologiesCommandTests(TestCase):
         self.assertEqual(
             InfoByRate.objects.filter(methodology=classic).count(),
             11,
+        )
+        self.assertEqual(
+            InfoByRate.objects.filter(
+                calculation_type=InfoByRate.CalculationType.PERT,
+            ).count(),
+            8,
         )
         free = Methodology.objects.get(
             name='Свободная оценка без шаблонных этапов',

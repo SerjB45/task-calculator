@@ -1,5 +1,6 @@
 from django import forms
 from django.forms import ModelForm
+from decimal import Decimal
 
 from methodologies.models import Methodology
 from users.models import MyUser
@@ -154,3 +155,157 @@ class TaskDetailForm(ModelForm):
 
     def clean_status(self):
         return self.cleaned_data.get('status') or self.instance.status
+
+
+class StageEstimateForm(forms.Form):
+    estimated_time = forms.DecimalField(
+        label='Плановая оценка, ч',
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01'}),
+    )
+    base_hours = forms.DecimalField(
+        label='Базовая оценка реализации B, ч',
+        required=False,
+        min_value=Decimal('0.01'),
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0.01', 'step': '0.01'}),
+    )
+    percent = forms.DecimalField(
+        label='Процент от базовой оценки',
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=5,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01'}),
+    )
+    optimistic_hours = forms.DecimalField(
+        label='O — оптимистичная оценка, ч',
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01'}),
+    )
+    most_likely_hours = forms.DecimalField(
+        label='M — наиболее вероятная оценка, ч',
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01'}),
+    )
+    pessimistic_hours = forms.DecimalField(
+        label='P — пессимистичная оценка, ч',
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01'}),
+    )
+    ai_multiplier = forms.DecimalField(
+        label='Коэффициент k_AI',
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=5,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'min': '0', 'step': '0.01'}),
+    )
+
+    def __init__(
+        self,
+        *args,
+        calculation_rule,
+        base_hours=None,
+        **kwargs,
+    ):
+        super().__init__(*args, **kwargs)
+        self.calculation_rule = calculation_rule
+        if not self.is_bound and base_hours is not None:
+            self.fields['base_hours'].initial = base_hours
+        if (
+            not self.is_bound
+            and calculation_rule.default_percent is not None
+        ):
+            self.fields['percent'].initial = calculation_rule.default_percent
+        if (
+            not self.is_bound
+            and calculation_rule.default_multiplier is not None
+        ):
+            self.fields['ai_multiplier'].initial = (
+                calculation_rule.default_multiplier
+            )
+
+        calculation_type = calculation_rule.calculation_type
+        if calculation_type not in {
+            'percent',
+            'minimum_percent',
+            'ai_multiplier',
+        }:
+            self.fields.pop('base_hours')
+        if calculation_type not in {'percent', 'minimum_percent'}:
+            self.fields.pop('percent')
+        if calculation_type != 'pert':
+            for name in (
+                'optimistic_hours',
+                'most_likely_hours',
+                'pessimistic_hours',
+            ):
+                self.fields.pop(name)
+        if calculation_type != 'ai_multiplier':
+            self.fields.pop('ai_multiplier')
+
+        if calculation_type == 'base':
+            self.fields['estimated_time'].required = True
+        if calculation_type == 'manual':
+            self.fields['estimated_time'].required = True
+
+    def clean(self):
+        cleaned_data = super().clean()
+        calculation_type = self.calculation_rule.calculation_type
+        if calculation_type in {'percent', 'minimum_percent'}:
+            base_hours = cleaned_data.get('base_hours')
+            percent = cleaned_data.get('percent')
+            if base_hours is None:
+                self.add_error('base_hours', 'Укажите базовую оценку B.')
+            if percent is None:
+                self.add_error('percent', 'Укажите процент от базовой оценки.')
+            elif not (
+                self.calculation_rule.min_percent
+                <= percent
+                <= self.calculation_rule.max_percent
+            ):
+                self.add_error(
+                    'percent',
+                    'Значение должно быть в диапазоне '
+                    f'{self.calculation_rule.min_percent}–'
+                    f'{self.calculation_rule.max_percent}%.',
+                )
+        elif calculation_type == 'ai_multiplier':
+            if cleaned_data.get('base_hours') is None:
+                self.add_error('base_hours', 'Укажите базовую оценку B.')
+            if cleaned_data.get('ai_multiplier') is None:
+                self.add_error('ai_multiplier', 'Укажите коэффициент k_AI.')
+        elif calculation_type == 'pert':
+            values = (
+                cleaned_data.get('optimistic_hours'),
+                cleaned_data.get('most_likely_hours'),
+                cleaned_data.get('pessimistic_hours'),
+            )
+            if any(value is None for value in values):
+                for field_name in (
+                    'optimistic_hours',
+                    'most_likely_hours',
+                    'pessimistic_hours',
+                ):
+                    if cleaned_data.get(field_name) is None:
+                        self.add_error(field_name, 'Заполните оценку.')
+            elif not values[0] <= values[1] <= values[2]:
+                self.add_error(
+                    'most_likely_hours',
+                    'Должно выполняться O ≤ M ≤ P.',
+                )
+        return cleaned_data

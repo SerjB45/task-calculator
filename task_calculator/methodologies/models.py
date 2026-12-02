@@ -25,9 +25,62 @@ class Methodology(AuditedModel):
 
 
 class InfoByRate(AuditedModel):
+    class CalculationType(models.TextChoices):
+        MANUAL = 'manual', 'Вручную'
+        BASE = 'base', 'Базовая оценка реализации'
+        PERCENT = 'percent', 'Процент от базовой оценки'
+        MINIMUM_PERCENT = (
+            'minimum_percent',
+            'Процент от базы с минимальным временем',
+        )
+        COORDINATION = 'coordination', 'Координация по сумме работ'
+        AI_MULTIPLIER = 'ai_multiplier', 'Базовая оценка с коэффициентом ИИ'
+        PERT = 'pert', 'Трехточечная оценка PERT'
+
     stage = models.TextField(verbose_name='Этап разработки')
     rate = models.TextField(verbose_name='Оценка')
     note = models.TextField(verbose_name='Примечание')
+    calculation_type = models.CharField(
+        max_length=24,
+        choices=CalculationType.choices,
+        default=CalculationType.MANUAL,
+        verbose_name='Тип автоматического расчета',
+    )
+    min_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Минимальный процент от базы',
+    )
+    max_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Максимальный процент от базы',
+    )
+    default_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Типовой процент от базы',
+    )
+    minimum_hours = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Минимальное время, ч',
+    )
+    default_multiplier = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Коэффициент по умолчанию',
+    )
     methodology = models.ForeignKey(
         Methodology,
         on_delete=models.PROTECT,

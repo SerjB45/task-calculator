@@ -1,0 +1,51 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Расчет оценки — {{ detail.stage }}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'task_details' detail.task_id %}" class="small text-decoration-none">
+        &larr; К этапам задачи
+    </a>
+    <h1 class="mt-2">Расчет трудозатрат этапа</h1>
+    <p class="page-subtitle mb-0">{{ detail.task.title }} · {{ detail.stage }}</p>
+</div>
+
+<section class="content-panel p-3 p-md-4 mb-4">
+    <h2 class="h5">Правило методики</h2>
+    <p class="mb-2"><strong>{{ detail.task.methodology }}</strong></p>
+    <p class="mb-2">{{ calculation_rule.rate|linebreaksbr }}</p>
+    <p class="text-muted mb-0">{{ calculation_rule.note|linebreaksbr }}</p>
+    {% if base_hours_from_task != None %}
+        <div class="alert alert-info mt-3 mb-0">
+            Базовая оценка B загружена из этапа реализации:
+            {{ base_hours_from_task|floatformat:2 }} ч. Ее можно изменить в форме.
+        </div>
+    {% endif %}
+</section>
+
+<section class="content-panel p-3 p-md-4">
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        {% if calculated %}
+            <div class="alert alert-success" role="status">
+                Оценка рассчитана. При необходимости измените значение вручную,
+                затем сохраните.
+            </div>
+        {% endif %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" name="action" value="calculate"
+                    class="btn btn-outline-primary">
+                Рассчитать
+            </button>
+            <button type="submit" name="action" value="save"
+                    class="btn btn-primary">
+                Сохранить оценку
+            </button>
+            <a href="{% url 'task_details' detail.task_id %}"
+               class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

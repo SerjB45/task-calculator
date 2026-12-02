@@ -12,6 +12,10 @@ class TaskForm(ModelForm):
         queryset=Methodology.objects.none(),
         label='Методика',
         required=True,
+        help_text=(
+            'Свободная методика создает задачу без готовых этапов; '
+            'собственную декомпозицию можно добавить после создания.'
+        ),
     )
 
     class Meta:
@@ -23,6 +27,56 @@ class TaskForm(ModelForm):
         self.fields['methodology'].queryset = Methodology.objects.order_by(
             'name'
         )
+
+
+class TaskListFilterForm(forms.Form):
+    q = forms.CharField(
+        required=False,
+        label='Название задачи',
+        widget=forms.TextInput(attrs={'placeholder': 'Поиск по названию'}),
+    )
+    customer = forms.CharField(
+        required=False,
+        label='Заказчик',
+        widget=forms.TextInput(attrs={'placeholder': 'Фильтр по заказчику'}),
+    )
+    assigned_to = forms.ModelChoiceField(
+        queryset=MyUser.objects.none(),
+        required=False,
+        label='Исполнитель',
+        empty_label='Все исполнители',
+    )
+    status = forms.ChoiceField(
+        choices=(('', 'Все статусы'), *Task.Status.choices),
+        required=False,
+        label='Статус',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['assigned_to'].queryset = MyUser.objects.filter(
+            is_active=True,
+        ).order_by('username')
+
+
+class TaskDetailFilterForm(forms.Form):
+    assigned_to = forms.ModelChoiceField(
+        queryset=MyUser.objects.none(),
+        required=False,
+        label='Исполнитель этапа',
+        empty_label='Все исполнители',
+    )
+    status = forms.ChoiceField(
+        choices=(('', 'Все статусы'), *Task.Status.choices),
+        required=False,
+        label='Статус этапа',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['assigned_to'].queryset = MyUser.objects.filter(
+            is_active=True,
+        ).order_by('username')
 
 
 class TaskEditForm(TaskForm):

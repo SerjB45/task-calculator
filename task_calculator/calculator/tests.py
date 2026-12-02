@@ -9,8 +9,10 @@ from methodologies.models import InfoByRate, Methodology
 from users.models import MyUser
 
 from .models import Task, TaskDetail, TypeStages
+from .forms import TaskForm
 from .services import (
     create_task_detail,
+    create_task_with_methodology,
     delete_task_detail,
     update_task_detail,
 )
@@ -187,6 +189,73 @@ class TaskAssignmentPermissionTests(TestCase):
         response = self.client.get(f'/detail/{self.detail.pk}/')
         self.assertContains(response, 'Private implementation details')
         self.assertContains(response, 'Изменить этап')
+
+    def test_task_list_can_search_and_filter_customer_assignee_and_status(self):
+        self.task.customer = 'Northwind'
+        self.task.assigned_to = self.assignee
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save()
+        Task.objects.create(
+            title='Different task',
+            customer='Contoso',
+            methodology=self.task.methodology,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+        self.client.force_login(self.creator)
+
+        response = self.client.get(
+            '/',
+            {
+                'q': 'permission test',
+                'customer': 'north',
+                'assigned_to': self.assignee.pk,
+                'status': Task.Status.IN_PROGRESS,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Permission test task')
+        self.assertNotContains(response, 'Different task')
+
+    def test_task_stages_can_be_filtered_by_assignee_and_status(self):
+        self.detail.assigned_to = self.assignee
+        self.detail.status = Task.Status.NEW
+        self.detail.save()
+        matching = TaskDetail.objects.create(
+            task=self.task,
+            stage='Matching stage',
+            time_spent=0,
+            name_stage_task=self.stage,
+            assigned_to=self.assignee,
+            status=Task.Status.BLOCKED,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+        TaskDetail.objects.create(
+            task=self.task,
+            stage='Other status',
+            time_spent=0,
+            name_stage_task=self.stage,
+            assigned_to=self.assignee,
+            status=Task.Status.NEW,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+        self.client.force_login(self.creator)
+
+        response = self.client.get(
+            f'/task/{self.task.pk}/',
+            {
+                'assigned_to': self.assignee.pk,
+                'status': Task.Status.BLOCKED,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, matching.stage)
+        self.assertNotContains(response, 'Other status')
+        self.assertNotContains(response, self.detail.stage)
 
     def test_task_edit_and_stage_changes_are_restricted(self):
         self.client.force_login(self.other_user)
@@ -414,7 +483,7 @@ class LoadMethodologiesCommandTests(TestCase):
         output = StringIO()
         call_command('load_methodologies', stdout=output)
 
-        self.assertEqual(Methodology.objects.count(), 3)
+        self.assertEqual(Methodology.objects.count(), 4)
         self.assertEqual(TypeStages.objects.count(), 5)
         self.assertEqual(InfoByRate.objects.count(), 32)
         classic = Methodology.objects.get(
@@ -424,15 +493,56 @@ class LoadMethodologiesCommandTests(TestCase):
             InfoByRate.objects.filter(methodology=classic).count(),
             11,
         )
+        free = Methodology.objects.get(
+            name='Свободная оценка без шаблонных этапов',
+        )
+        self.assertFalse(free.has_estimate_template)
+        self.assertFalse(InfoByRate.objects.filter(methodology=free).exists())
         self.assertEqual(
             TypeStages.objects.get(numb=2).name_stage,
             'Тестирование',
         )
 
         call_command('load_methodologies', stdout=StringIO())
-        self.assertEqual(Methodology.objects.count(), 3)
+        self.assertEqual(Methodology.objects.count(), 4)
         self.assertEqual(TypeStages.objects.count(), 5)
         self.assertEqual(InfoByRate.objects.count(), 32)
+
+    def test_free_method_creates_no_default_stages_but_allows_manual_estimates(
+        self,
+    ):
+        call_command('load_methodologies', stdout=StringIO())
+        methodology = Methodology.objects.get(
+            name='Свободная оценка без шаблонных этапов',
+        )
+        user = MyUser.objects.create_user(
+            username='free-estimate-user',
+            password='password',
+        )
+        task = create_task_with_methodology(
+            Task(
+                title='Free-form estimate',
+                methodology=methodology,
+            ),
+            user,
+        )
+
+        self.assertFalse(task.details.exists())
+        self.assertIn(
+            methodology,
+            TaskForm().fields['methodology'].queryset,
+        )
+        stage = TypeStages.objects.get(numb=1)
+        detail = create_task_detail(
+            task=task,
+            actor=user,
+            stage='Custom implementation',
+            description='Estimate entered by the user',
+            name_stage_task=stage,
+            estimated_time='3.50',
+        )
+        self.assertEqual(task.details.count(), 1)
+        self.assertEqual(str(detail.estimated_time), '3.50')
 
     def test_dry_run_validates_without_changing_database(self):
         output = StringIO()

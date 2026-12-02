@@ -4,6 +4,7 @@ from django.forms import ModelForm
 
 from calculator.forms import TaskForm
 from calculator.models import Task, TypeStages
+from users.models import MyUser
 from .models import Specification, SpecificationItem
 
 
@@ -31,6 +32,38 @@ class SpecificationItemForm(ModelForm):
     class Meta:
         model = SpecificationItem
         fields = ('title', 'description', 'position')
+
+
+class SpecificationListFilterForm(forms.Form):
+    q = forms.CharField(
+        required=False,
+        label='Название спецификации',
+        widget=forms.TextInput(
+            attrs={'placeholder': 'Поиск по названию'}
+        ),
+    )
+    customer = forms.CharField(
+        required=False,
+        label='Заказчик связанной задачи',
+        widget=forms.TextInput(attrs={'placeholder': 'Все заказчики'}),
+    )
+    assigned_to = forms.ModelChoiceField(
+        queryset=MyUser.objects.none(),
+        required=False,
+        label='Исполнитель связанной задачи',
+        empty_label='Все исполнители',
+    )
+    status = forms.ChoiceField(
+        choices=(('', 'Все статусы'), *Task.Status.choices),
+        required=False,
+        label='Статус связанной задачи',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['assigned_to'].queryset = MyUser.objects.filter(
+            is_active=True,
+        ).order_by('username')
 
 
 class CreateTaskFromSpecificationForm(TaskForm):

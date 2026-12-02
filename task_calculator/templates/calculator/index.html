@@ -11,7 +11,24 @@
     <a href="{% url 'create_task' %}" class="btn btn-primary">Создать задачу</a>
 </div>
 
-<section class="content-panel">
+    <section class="content-panel p-3 p-md-4 mb-4">
+        <form method="get" class="row g-3 align-items-end">
+            {% for field in filter_form %}
+                <div class="col-12 col-md-6 col-xl-3">
+                    <label for="{{ field.id_for_label }}" class="form-label">
+                        {{ field.label }}
+                    </label>
+                    {{ field }}
+                </div>
+            {% endfor %}
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary">Найти</button>
+                <a href="{% url 'index' %}" class="btn btn-outline-secondary">Сбросить</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="content-panel">
     <div class="table-responsive">
         <table class="table table-hover">
             <thead>
@@ -63,8 +80,8 @@
                 {% empty %}
                     <tr>
                         <td colspan="10" class="py-5 text-center">
-                            <p class="fw-semibold mb-1">Задач пока нет</p>
-                            <p class="text-muted mb-3">Создайте задачу, чтобы начать учитывать трудозатраты.</p>
+                            <p class="fw-semibold mb-1">Задачи не найдены</p>
+                            <p class="text-muted mb-3">Измените условия поиска или создайте задачу.</p>
                             <a href="{% url 'create_task' %}" class="btn btn-primary">Создать задачу</a>
                         </td>
                     </tr>

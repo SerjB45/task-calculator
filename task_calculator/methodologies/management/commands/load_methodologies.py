@@ -41,13 +41,21 @@ def read_csv(path, required_columns, optional_columns=()):
                     f'{path.name}:{line_number}: {column} cannot be empty.'
                 )
             row[column] = row[column].strip()
+        if 'has_estimate_template' in row:
+            value = row['has_estimate_template'].lower()
+            if value not in {'true', 'false'}:
+                raise CommandError(
+                    f'{METHODOLOGIES_FILE.name}:{line_number}: '
+                    'has_estimate_template must be true or false.'
+                )
+            row['has_estimate_template'] = value == 'true'
     return rows
 
 
 def load_catalog():
     methodologies = read_csv(
         METHODOLOGIES_FILE,
-        ('code', 'name', 'description'),
+        ('code', 'name', 'description', 'has_estimate_template'),
     )
     stages = read_csv(STAGES_FILE, ('number', 'name'))
     estimates = read_csv(
@@ -125,11 +133,27 @@ def load_catalog():
         row['stage_number'] = stage_number
 
     codes_with_estimates = {row['methodology_code'] for row in estimates}
-    missing_estimates = methods_by_code.keys() - codes_with_estimates
+    missing_estimates = {
+        code
+        for code, method in methods_by_code.items()
+        if method['has_estimate_template'] and code not in codes_with_estimates
+    }
     if missing_estimates:
         raise CommandError(
             'No estimate rows for methodology codes: '
             f'{", ".join(sorted(missing_estimates))}.'
+        )
+    unexpected_estimates = {
+        row['methodology_code']
+        for row in estimates
+        if not methods_by_code[row['methodology_code']][
+            'has_estimate_template'
+        ]
+    }
+    if unexpected_estimates:
+        raise CommandError(
+            'Methodologies without estimate templates must not have estimate '
+            f'rows: {", ".join(sorted(unexpected_estimates))}.'
         )
 
     return methodologies, stages_by_number, estimates
@@ -176,7 +200,12 @@ class Command(BaseCommand):
             for item in methodologies:
                 method, _ = Methodology.objects.update_or_create(
                     name=item['name'],
-                    defaults={'description': item['description']},
+                    defaults={
+                        'description': item['description'],
+                        'has_estimate_template': item[
+                            'has_estimate_template'
+                        ],
+                    },
                 )
                 methods_by_code[item['code']] = method
 

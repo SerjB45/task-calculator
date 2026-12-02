@@ -10,6 +10,10 @@ class Methodology(AuditedModel):
         verbose_name='Наименование методики',
     )
     description = models.TextField(verbose_name='Описание методики')
+    has_estimate_template = models.BooleanField(
+        default=True,
+        verbose_name='Создавать этапы из шаблона',
+    )
 
     class Meta:
         db_table = 'calculator_methodology'

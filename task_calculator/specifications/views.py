@@ -10,6 +10,7 @@ from .forms import (
     CreateTaskFromSpecificationForm,
     SpecificationForm,
     SpecificationItemForm,
+    SpecificationListFilterForm,
     TransferSpecificationForm,
 )
 from . import repositories
@@ -38,10 +39,18 @@ def _manageable_specification_or_404(user, pk):
 
 @login_required
 def specification_list(request):
+    filter_form = SpecificationListFilterForm(request.GET or None)
+    filters = filter_form.cleaned_data if filter_form.is_valid() else {}
     return render(
         request,
         'specifications/specification_list.html',
-        {'specifications': repositories.list_specifications(user=request.user)},
+        {
+            'specifications': repositories.list_specifications(
+                user=request.user,
+                filters=filters,
+            ),
+            'filter_form': filter_form,
+        },
     )
 
 

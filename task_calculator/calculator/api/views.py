@@ -8,8 +8,10 @@ from django.shortcuts import redirect, render
 from ..forms import (
     TaskAssignmentForm,
     TaskDetailForm,
+    TaskDetailFilterForm,
     TaskEditForm,
     TaskForm,
+    TaskListFilterForm,
 )
 from .. import repositories
 from ..models import Task, TaskDetail
@@ -82,8 +84,14 @@ def add_detail(request, pk):
 
 @login_required
 def task_details(request, pk):
+    detail_filter_form = TaskDetailFilterForm(request.GET or None)
+    detail_filters = (
+        detail_filter_form.cleaned_data
+        if detail_filter_form.is_valid()
+        else {}
+    )
     try:
-        task = repositories.get_task_details_page(pk)
+        task = repositories.get_task_details_page(pk, detail_filters)
     except Task.DoesNotExist as error:
         raise Http404 from error
     details = list(task.details.all())
@@ -109,6 +117,7 @@ def task_details(request, pk):
         {
             'task': task,
             'details': details,
+            'detail_filter_form': detail_filter_form,
             'can_edit_task': can_edit_task(request.user, task),
             'can_view_status_history': (
                 can_edit_task(request.user, task)
@@ -184,10 +193,15 @@ def export_task_report(request, pk):
 
 @login_required
 def index(request):
+    filter_form = TaskListFilterForm(request.GET or None)
+    filters = filter_form.cleaned_data if filter_form.is_valid() else {}
     return render(
         request,
         'calculator/index.html',
-        {'tasks': repositories.task_list()},
+        {
+            'tasks': repositories.task_list(filters),
+            'filter_form': filter_form,
+        },
     )
 
 

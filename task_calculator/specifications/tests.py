@@ -56,6 +56,39 @@ class SpecificationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         return specification, specification.items.get()
 
+    def test_specification_list_searches_title_and_filters_related_task(self):
+        specification, _ = self.create_specification_with_item()
+        self.task.customer = 'Northwind'
+        self.task.assigned_to = self.user
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save()
+        specification.task = self.task
+        specification.save()
+
+        response = self.client.get(
+            '/specifications/',
+            {
+                'q': 'customer portal',
+                'customer': 'north',
+                'assigned_to': self.user.pk,
+                'status': Task.Status.IN_PROGRESS,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, specification.title)
+        self.assertEqual(
+            list(response.context['specifications']),
+            [specification],
+        )
+
+        response = self.client.get(
+            '/specifications/',
+            {'q': 'not a matching title'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, specification.title)
+
     def test_transfers_specification_items_and_syncs_updates(self):
         specification, item = self.create_specification_with_item()
         response = self.client.get(

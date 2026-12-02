@@ -7,12 +7,22 @@ from task_tracking.models import TimeEntry
 from .models import Task, TaskDetail
 
 
-def task_list():
-    return Task.objects.select_related(
+def task_list(filters=None):
+    tasks = Task.objects.select_related(
         'created_by',
         'methodology',
         'assigned_to',
     )
+    filters = filters or {}
+    if filters.get('q'):
+        tasks = tasks.filter(title__icontains=filters['q'])
+    if filters.get('customer'):
+        tasks = tasks.filter(customer__icontains=filters['customer'])
+    if filters.get('assigned_to'):
+        tasks = tasks.filter(assigned_to=filters['assigned_to'])
+    if filters.get('status'):
+        tasks = tasks.filter(status=filters['status'])
+    return tasks
 
 
 def get_task_for_report(task_id):
@@ -33,7 +43,7 @@ def get_task_for_editing(task_id):
     ).get(pk=task_id)
 
 
-def get_task_details_page(task_id):
+def get_task_details_page(task_id, detail_filters=None):
     time_entries = TimeEntry.objects.select_related(
         'logged_by',
     ).order_by('-logged_at', '-pk')
@@ -43,6 +53,11 @@ def get_task_details_page(task_id):
     ).prefetch_related(
         Prefetch('time_entries', queryset=time_entries),
     ).order_by('name_stage_task__numb', 'id')
+    detail_filters = detail_filters or {}
+    if detail_filters.get('assigned_to'):
+        details = details.filter(assigned_to=detail_filters['assigned_to'])
+    if detail_filters.get('status'):
+        details = details.filter(status=detail_filters['status'])
     return Task.objects.select_related(
         'methodology',
         'assigned_to',
@@ -55,7 +70,10 @@ def get_task_details_page(task_id):
 def get_methodology_estimates(methodology_id):
     return InfoByRate.objects.select_related(
         'name_stage_info',
-    ).filter(methodology_id=methodology_id)
+    ).filter(
+        methodology_id=methodology_id,
+        methodology__has_estimate_template=True,
+    )
 
 
 def get_task_detail(task_detail_id):

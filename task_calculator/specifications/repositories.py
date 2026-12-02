@@ -3,13 +3,30 @@ from django.db.models import Count, Prefetch
 from .models import Specification, SpecificationItem
 
 
-def list_specifications(*, user):
+def list_specifications(*, user, filters=None):
     specifications = Specification.objects.select_related(
         'task',
         'created_by',
     ).annotate(item_count=Count('items'))
     if not (user.is_manager or user.is_superuser):
         specifications = specifications.filter(created_by=user)
+    filters = filters or {}
+    if filters.get('q'):
+        specifications = specifications.filter(
+            title__icontains=filters['q'],
+        )
+    if filters.get('customer'):
+        specifications = specifications.filter(
+            task__customer__icontains=filters['customer'],
+        )
+    if filters.get('assigned_to'):
+        specifications = specifications.filter(
+            task__assigned_to=filters['assigned_to'],
+        )
+    if filters.get('status'):
+        specifications = specifications.filter(
+            task__status=filters['status'],
+        )
     return specifications
 
 

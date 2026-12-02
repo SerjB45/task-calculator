@@ -66,6 +66,24 @@
     <h2 class="h4 mb-0">Этапы задачи</h2>
 </div>
 
+<section class="content-panel p-3 p-md-4 mb-3">
+    <form method="get" class="row g-3 align-items-end">
+        {% for field in detail_filter_form %}
+            <div class="col-12 col-md-6 col-xl-4">
+                <label for="{{ field.id_for_label }}" class="form-label">
+                    {{ field.label }}
+                </label>
+                {{ field }}
+            </div>
+        {% endfor %}
+        <div class="col-12 d-flex gap-2">
+            <button type="submit" class="btn btn-outline-primary">Фильтровать</button>
+            <a href="{% url 'task_details' task.id %}"
+               class="btn btn-outline-secondary">Сбросить</a>
+        </div>
+    </form>
+</section>
+
 <section class="content-panel">
     <div class="table-responsive">
         <table class="table table-hover">

@@ -181,6 +181,82 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertIsNone(self.task.assigned_to)
 
 
+class AdminUserCreationTests(TestCase):
+    def setUp(self):
+        self.admin = MyUser.objects.create_superuser(
+            username='site-admin',
+            email='admin@example.com',
+            password='Admin-password-123!',
+        )
+
+    def test_only_superusers_can_open_user_creation_page(self):
+        response = self.client.get('/users/create/')
+        self.assertRedirects(
+            response,
+            '/accounts/login/?next=/users/create/',
+            fetch_redirect_response=False,
+        )
+
+        regular_user = MyUser.objects.create_user(
+            username='regular',
+            password='password',
+        )
+        self.client.force_login(regular_user)
+        self.assertEqual(self.client.get('/users/create/').status_code, 403)
+
+        manager = MyUser.objects.create_user(
+            username='manager',
+            password='password',
+            is_manager=True,
+        )
+        self.client.force_login(manager)
+        self.assertEqual(self.client.get('/users/create/').status_code, 403)
+
+        self.client.force_login(self.admin)
+        response = self.client.get('/users/create/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Создать пользователя')
+
+    def test_admin_can_create_user_with_manager_role_and_secure_password(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            '/users/create/',
+            {
+                'username': 'new-manager',
+                'first_name': 'New',
+                'last_name': 'Manager',
+                'email': 'new-manager@example.com',
+                'is_manager': 'on',
+                'password1': 'Safe-password-456!',
+                'password2': 'Safe-password-456!',
+            },
+        )
+
+        user = MyUser.objects.get(username='new-manager')
+        self.assertRedirects(response, '/users/create/')
+        self.assertEqual(user.first_name, 'New')
+        self.assertEqual(user.last_name, 'Manager')
+        self.assertEqual(user.email, 'new-manager@example.com')
+        self.assertTrue(user.is_manager)
+        self.assertTrue(user.check_password('Safe-password-456!'))
+        self.assertFalse(user.is_superuser)
+
+    def test_invalid_password_confirmation_does_not_create_user(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            '/users/create/',
+            {
+                'username': 'invalid-user',
+                'password1': 'Safe-password-456!',
+                'password2': 'Different-password-789!',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['form'].errors.get('password2'))
+        self.assertFalse(MyUser.objects.filter(username='invalid-user').exists())
+
+
 class LoadMethodologiesCommandTests(TestCase):
     def test_command_loads_methodologies_stages_and_estimates_idempotently(self):
         output = StringIO()

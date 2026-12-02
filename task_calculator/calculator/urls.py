@@ -8,6 +8,7 @@ from .views import (
     assign_task,
     claim_task,
     create_task,
+    create_user,
     delete_detail,
     delete_task,
     edit_detail,
@@ -20,6 +21,7 @@ from .views import (
 
 urlpatterns = [
     path('', index, name='index'),
+    path('users/create/', create_user, name='create_user'),
     path('create-task/', create_task, name='create_task'),
     path('task/<int:pk>/', task_details, name='task_details'),
     path('task/<int:pk>/assign/', assign_task, name='assign_task'),

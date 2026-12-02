@@ -13,6 +13,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 
 from .forms import (
     InfoByRateForm,
+    AdminUserCreationForm,
     TaskAssignmentForm,
     TaskDetailForm,
     TaskForm,
@@ -54,6 +55,26 @@ def create_task(request):
     else:
         form = TaskForm()
     return render(request, 'create_task.html', {'form': form})
+
+
+@login_required
+def create_user(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    if request.method == 'POST':
+        form = AdminUserCreationForm(request.POST)
+        if form.is_valid():
+            new_user = form.save()
+            messages.success(
+                request,
+                f'Пользователь «{new_user.username}» создан.',
+            )
+            return redirect('create_user')
+    else:
+        form = AdminUserCreationForm()
+
+    return render(request, 'create_user.html', {'form': form})
 
 
 @login_required

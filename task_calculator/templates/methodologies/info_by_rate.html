@@ -1,0 +1,83 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Методики — Калькулятор трудозатрат{% endblock %}
+
+{% block content %}
+<div class="page-heading d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
+    <div>
+        <h1>Методики оценки</h1>
+        <p class="page-subtitle mb-0">Этапы и правила оценки трудозатрат</p>
+    </div>
+    {% if user.is_manager or user.is_superuser %}
+        <a href="{% url 'create_info_by_rate' %}" class="btn btn-primary">Добавить правило</a>
+    {% endif %}
+</div>
+
+<form method="get" class="content-panel p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-8 col-lg-5">
+            <label for="methodology" class="form-label">Показать методику</label>
+            <select name="methodology" id="methodology" class="form-select">
+                <option value="">Все методики</option>
+                {% for methodology in methodologies %}
+                    <option value="{{ methodology.id }}"
+                        {% if selected_methodology_id == methodology.id|stringformat:"s" %}selected{% endif %}>
+                        {{ methodology.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-outline-primary">Применить</button>
+            {% if selected_methodology_id %}
+                <a href="{% url 'info_by_rate' %}" class="btn btn-link text-decoration-none">Сбросить</a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<section class="content-panel">
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th scope="col">Методика</th>
+                    <th scope="col">Этап разработки</th>
+                    <th scope="col">Стадия</th>
+                    <th scope="col">Оценка</th>
+                    <th scope="col">Примечание</th>
+                    {% if user.is_manager or user.is_superuser %}
+                        <th scope="col">Действия</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in info %}
+                    <tr>
+                        <td class="text-nowrap">{{ line.methodology }}</td>
+                        <td>{{ line.stage }}</td>
+                        <td class="text-nowrap">{{ line.name_stage_info }}</td>
+                        <td>{{ line.rate }}</td>
+                        <td>{{ line.note|linebreaksbr }}</td>
+                        {% if user.is_manager or user.is_superuser %}
+                            <td>
+                                <div class="action-buttons">
+                                    <a href="{% url 'edit_info_by_rate' line.id %}" class="btn btn-outline-secondary btn-sm">Изменить</a>
+                                    <a href="{% url 'delete_info_by_rate' line.id %}" class="btn btn-outline-danger btn-sm">Удалить</a>
+                                </div>
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="{% if user.is_manager or user.is_superuser %}6{% else %}5{% endif %}"
+                            class="py-5 text-center text-muted">
+                            Для выбранной методики записей нет.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

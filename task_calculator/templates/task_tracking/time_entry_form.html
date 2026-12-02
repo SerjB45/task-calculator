@@ -1,0 +1,26 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Исправить трудозатраты{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'add_time_entry' entry.task_detail_id %}"
+       class="small text-decoration-none">&larr; К трудозатратам этапа</a>
+    <h1 class="mt-2">Исправить запись времени</h1>
+    <p class="page-subtitle mb-0">
+        {{ entry.task_detail.task.title }} · {{ entry.task_detail.stage }}
+    </p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">Сохранить исправление</button>
+            <a href="{% url 'add_time_entry' entry.task_detail_id %}"
+               class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

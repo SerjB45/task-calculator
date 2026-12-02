@@ -1,0 +1,62 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}{{ detail.stage }} — {{ detail.task.title }}{% endblock %}
+
+{% block content %}
+<div class="page-heading d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+    <div>
+        <a href="{% url 'task_details' detail.task_id %}" class="small text-decoration-none">
+            &larr; К задаче
+        </a>
+        <h1 class="mt-2">{{ detail.stage }}</h1>
+        <p class="page-subtitle mb-0">
+            Задача: {{ detail.task.title }} · Стадия: {{ detail.name_stage_task }}
+        </p>
+    </div>
+    <div class="action-buttons">
+        {% if can_edit_task %}
+            <a href="{% url 'edit_detail' detail.pk %}" class="btn btn-primary">
+                Изменить этап
+            </a>
+        {% endif %}
+        {% if can_view_time_entries %}
+            <a href="{% url 'add_time_entry' detail.pk %}" class="btn btn-outline-success">
+                {% if can_log_time %}Фиксация трудозатрат{% else %}Мои трудозатраты{% endif %}
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <dl class="row mb-0">
+        <dt class="col-sm-3">Описание</dt>
+        <dd class="col-sm-9">{{ detail.description|default:"Не указано"|linebreaksbr }}</dd>
+
+        <dt class="col-sm-3">Исполнитель</dt>
+        <dd class="col-sm-9">{{ detail.assigned_to|default:detail.task.assigned_to|default:"Не назначен" }}</dd>
+
+        <dt class="col-sm-3">Статус</dt>
+        <dd class="col-sm-9">{{ detail.get_status_display }}</dd>
+
+        <dt class="col-sm-3">Плановая оценка</dt>
+        <dd class="col-sm-9">
+            {% if detail.estimated_time != None %}{{ detail.estimated_time|floatformat:2 }} ч.{% else %}Не указана{% endif %}
+        </dd>
+
+        <dt class="col-sm-3">Фактически затрачено</dt>
+        <dd class="col-sm-9">{{ detail.time_spent|floatformat:2 }} ч.</dd>
+
+        <dt class="col-sm-3">Создано</dt>
+        <dd class="col-sm-9">
+            {{ detail.created_at|date:"d.m.Y H:i" }}
+            {% if detail.created_by %} · {{ detail.created_by }}{% endif %}
+        </dd>
+
+        <dt class="col-sm-3">Последнее изменение</dt>
+        <dd class="col-sm-9">
+            {{ detail.updated_at|date:"d.m.Y H:i" }}
+            {% if detail.updated_by %} · {{ detail.updated_by }}{% endif %}
+        </dd>
+    </dl>
+</section>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Создать задачу из спецификации{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'specification_detail' specification.pk %}"
+       class="small text-decoration-none">&larr; К спецификации</a>
+    <h1 class="mt-2">Создать задачу из спецификации</h1>
+    <p class="page-subtitle mb-0">{{ specification.title }}</p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <p>
+        Будет создана одна задача. Пункты спецификации автоматически попадут
+        в нее как подэтапы разработки.
+    </p>
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-success">Создать задачу</button>
+            <a href="{% url 'specification_detail' specification.pk %}"
+               class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

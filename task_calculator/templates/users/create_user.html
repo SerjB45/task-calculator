@@ -1,0 +1,54 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Создать пользователя — Калькулятор трудозатрат{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Создать пользователя</h1>
+    <p class="page-subtitle mb-0">
+        Заполните данные учетной записи и задайте временный пароль.
+    </p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+            {% if field.name == 'is_manager' %}
+                <div class="form-check mb-3">
+                    {{ field }}
+                    {{ field.label_tag }}
+                    {% if field.help_text %}
+                        <div class="form-text">{{ field.help_text }}</div>
+                    {% endif %}
+                    {% for error in field.errors %}
+                        <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="mb-3">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {% if field.help_text %}
+                        <div class="form-text">{{ field.help_text }}</div>
+                    {% endif %}
+                    {% for error in field.errors %}
+                        <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endfor %}
+        {% for error in form.non_field_errors %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endfor %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">
+                Создать пользователя
+            </button>
+            <a href="{% url 'index' %}" class="btn btn-outline-secondary">
+                К задачам
+            </a>
+        </div>
+    </form>
+</section>
+{% endblock %}

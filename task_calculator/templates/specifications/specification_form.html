@@ -1,0 +1,24 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}{% if specification %}Изменить{% else %}Новая{% endif %} спецификация{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% if specification %}{% url 'specification_detail' specification.pk %}{% else %}{% url 'specification_list' %}{% endif %}"
+       class="small text-decoration-none">&larr; Назад</a>
+    <h1 class="mt-2">{% if specification %}Изменить спецификацию{% else %}Новая спецификация{% endif %}</h1>
+    <p class="page-subtitle mb-0">Укажите назначение разработки и общий контекст требований.</p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">Сохранить</button>
+            <a href="{% if specification %}{% url 'specification_detail' specification.pk %}{% else %}{% url 'specification_list' %}{% endif %}"
+               class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

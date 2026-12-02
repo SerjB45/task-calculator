@@ -1,0 +1,129 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}{{ specification.title }} — Спецификация{% endblock %}
+
+{% block content %}
+<div class="page-heading d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+    <div>
+        <a href="{% url 'specification_list' %}" class="small text-decoration-none">&larr; Все спецификации</a>
+        <h1 class="mt-2">{{ specification.title }}</h1>
+        <p class="page-subtitle mb-0">
+            {% if specification.task %}
+                Задача: <a href="{% url 'task_details' specification.task.pk %}">{{ specification.task.title }}</a>
+                · Перенесена {{ specification.transferred_at|date:"d.m.Y H:i" }}
+            {% elif specification.transferred_at %}
+                Связанная задача была удалена; повторное создание запрещено
+            {% else %}
+                Еще не перенесена в калькулятор
+            {% endif %}
+        </p>
+    </div>
+    <div class="action-buttons">
+        <a href="{% url 'specification_export_docx' specification.pk %}"
+           class="btn btn-outline-success">Скачать DOCX</a>
+        {% if not specification.task and not specification.transferred_at %}
+            <a href="{% url 'specification_create_task' specification.pk %}"
+               class="btn btn-success">Создать задачу</a>
+        {% endif %}
+        <a href="{% url 'specification_edit' specification.pk %}"
+           class="btn btn-outline-secondary">Изменить</a>
+        {% if not specification.task %}
+            <a href="{% url 'specification_delete' specification.pk %}"
+               class="btn btn-outline-danger">Удалить</a>
+        {% endif %}
+    </div>
+</div>
+
+<section class="content-panel p-3 p-md-4 mb-4">
+    <h2 class="h5">Назначение и общий контекст</h2>
+    <div>{{ specification.description|linebreaks }}</div>
+    <div class="small text-muted mt-3">
+        Создал: {{ specification.created_by|default:"—" }} ·
+        {{ specification.created_at|date:"d.m.Y H:i" }}
+        {% if specification.updated_by %}
+            · Последнее изменение: {{ specification.updated_by }}
+            {{ specification.updated_at|date:"d.m.Y H:i" }}
+        {% endif %}
+    </div>
+</section>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+    <div>
+        <h2 class="h4 mb-1">Пункты спецификации</h2>
+        <p class="text-muted mb-0">Каждый пункт станет отдельным подэтапом разработки.</p>
+    </div>
+    <div class="action-buttons">
+        <a href="{% url 'specification_item_create' specification.pk %}"
+           class="btn btn-primary">Добавить пункт</a>
+        {% if specification.task %}
+            <a href="{% url 'specification_transfer' specification.pk %}"
+               class="btn btn-outline-primary">Синхронизировать с задачей</a>
+        {% elif not specification.transferred_at %}
+            <a href="{% url 'specification_transfer' specification.pk %}"
+               class="btn btn-outline-primary">Перенести в существующую задачу</a>
+        {% endif %}
+    </div>
+</div>
+
+<section class="content-panel">
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th scope="col">№</th>
+                    <th scope="col">Пункт</th>
+                    <th scope="col">Описание</th>
+                    <th scope="col">План, ч</th>
+                    <th scope="col">Состояние</th>
+                    <th scope="col">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in specification.items.all %}
+                    <tr>
+                        <td>{{ item.position }}</td>
+                        <td class="fw-semibold">{{ item.title }}</td>
+                        <td>{{ item.description|linebreaksbr }}</td>
+                        <td class="text-end text-nowrap">
+                            {% if item.task_detail.estimated_time != None %}
+                                {{ item.task_detail.estimated_time|floatformat:2 }}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td>
+                            {% if item.task_detail %}
+                                <span class="badge text-bg-success">Перенесен</span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">Спецификация</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="action-buttons">
+                                <a href="{% url 'specification_item_edit' item.pk %}"
+                                   class="btn btn-outline-secondary btn-sm">Изменить</a>
+                                {% if not item.task_detail %}
+                                    <a href="{% url 'specification_item_delete' item.pk %}"
+                                       class="btn btn-outline-danger btn-sm">Удалить</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="py-5 text-center text-muted">
+                            Добавьте первый пункт требований.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% if specification.task %}
+    <div class="alert alert-info mt-3 mb-0">
+        Оцените плановые часы в карточке этапов задачи
+        <a href="{% url 'task_details' specification.task.pk %}">{{ specification.task.title }}</a>.
+        Изменения названий и описаний пунктов синхронизируются с перенесенными подэтапами.
+    </div>
+{% endif %}
+{% endblock %}

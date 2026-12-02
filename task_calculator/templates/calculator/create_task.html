@@ -1,0 +1,22 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Создать задачу — Калькулятор трудозатрат{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'index' %}" class="small text-decoration-none">&larr; Все задачи</a>
+    <h1 class="mt-2">Новая задача</h1>
+    <p class="page-subtitle mb-0">Укажите основные данные и методику оценки.</p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">Создать задачу</button>
+            <a href="{% url 'index' %}" class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

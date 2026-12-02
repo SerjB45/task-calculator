@@ -4,7 +4,6 @@ from django.db.models import F, Max, Prefetch, Sum
 from django.utils import timezone
 
 from methodologies.models import InfoByRate
-from task_tracking.models import TimeEntry
 
 from .models import Task, TaskDetail, TaskDetailOrder
 
@@ -47,15 +46,10 @@ def get_task_for_editing(task_id):
 
 
 def get_task_details_page(task_id, detail_filters=None):
-    time_entries = TimeEntry.objects.select_related(
-        'logged_by',
-    ).order_by('-logged_at', '-pk')
     details = TaskDetail.objects.select_related(
         'name_stage_task',
         'assigned_to',
         'task_order',
-    ).prefetch_related(
-        Prefetch('time_entries', queryset=time_entries),
     ).order_by('task_order__number', 'id')
     detail_filters = detail_filters or {}
     if detail_filters.get('assigned_to'):

@@ -60,15 +60,6 @@ def get_specification_item(item_id):
     ).get(pk=item_id)
 
 
-def save_specification(specification):
-    specification.save()
-    return specification
-
-
-def delete_specification(specification):
-    specification.delete()
-
-
 def has_transferred_items(specification):
     return specification.items.filter(task_detail__isnull=False).exists()
 
@@ -86,10 +77,10 @@ def has_task_detail(item):
     return item.task_detail_id is not None
 
 
-def save_specification_item(item, *, update_fields=None):
-    item.save(update_fields=update_fields)
-    return item
-
-
-def delete_specification_item(item):
-    item.delete()
+def list_items_for_transfer(specification):
+    return list(
+        specification.items.select_related('task_detail').order_by(
+            'position',
+            'pk',
+        )
+    )

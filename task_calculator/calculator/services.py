@@ -3,10 +3,48 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 
+from common.constants import (
+    COORDINATION_RESULT_LARGE,
+    COORDINATION_RESULT_MEDIUM,
+    COORDINATION_RESULT_SMALL,
+    COORDINATION_THRESHOLD_HIGH,
+    COORDINATION_THRESHOLD_LOW,
+    ESTIMATE_PRECISION,
+    ORDER_OFFSET,
+    PERCENT_DIVISOR,
+    PERT_DIVISOR,
+    PERT_WEIGHT_MOST_LIKELY,
+    SOURCE_PRIORITY_MANUAL,
+    SOURCE_PRIORITY_METHODOLOGY,
+    SOURCE_PRIORITY_SPECIFICATION,
+)
 from . import repositories
 from .models import TaskDetail, TaskDetailOrder
 from .permissions import can_edit_task
 from methodologies.models import InfoByRate
+
+
+def get_detail_permissions(user, task, detail):
+    """Вычисляет права доступа пользователя к подэтапу задачи."""
+    can_work = (
+        can_edit_task(user, task)
+        or detail.assigned_to_id == user.pk
+        or (
+            detail.assigned_to_id is None
+            and task.assigned_to_id == user.pk
+        )
+    )
+    can_view_time = (
+        can_work
+        or detail.time_entries.filter(
+            logged_by_id=user.pk,
+        ).exists()
+    )
+    return {
+        'can_work_on_detail': can_work,
+        'can_log_time': can_work,
+        'can_view_time_entries': can_view_time,
+    }
 
 
 @transaction.atomic
@@ -137,9 +175,9 @@ def recalculate_task_detail_order(task_id):
         return
     orders = list(repositories.get_task_detail_orders(task_id))
     ordered_sources = {
-        TaskDetailOrder.Source.SPECIFICATION: 0,
-        TaskDetailOrder.Source.MANUAL: 1,
-        TaskDetailOrder.Source.METHODOLOGY: 2,
+        TaskDetailOrder.Source.SPECIFICATION: SOURCE_PRIORITY_SPECIFICATION,
+        TaskDetailOrder.Source.MANUAL: SOURCE_PRIORITY_MANUAL,
+        TaskDetailOrder.Source.METHODOLOGY: SOURCE_PRIORITY_METHODOLOGY,
     }
     orders.sort(
         key=lambda order: (
@@ -158,7 +196,7 @@ def recalculate_task_detail_order(task_id):
         return
     repositories.shift_task_detail_order_numbers(
         orders,
-        max(order.number for order in orders) + len(orders) + 1,
+        max(order.number for order in orders) + len(orders) + ORDER_OFFSET,
     )
     for number, order in enumerate(orders, start=1):
         order.number = number
@@ -198,6 +236,28 @@ def get_editable_task(user, task_id):
     return task
 
 
+def get_task_details_page(task_id, filters=None):
+    """Возвращает задачу с подэтапами для отображения."""
+    return repositories.get_task_details_page(task_id, filters or {})
+
+
+def get_task_detail_by_id(detail_id):
+    """Возвращает подэтап по ID."""
+    return repositories.get_task_detail(detail_id)
+
+
+def get_task_status_history_count(task_id):
+    """Возвращает общее количество записей истории статусов задачи и подэтапов."""
+    from task_tracking import repositories as tracking_repos
+
+    task = repositories.get_task_for_editing(task_id)
+    task_history_count = task.status_history.count()
+    detail_history_count = tracking_repos.get_task_detail_status_history_count(
+        task_id,
+    )
+    return task_history_count + detail_history_count
+
+
 def update_task(task, actor):
     task.updated_by = actor
     return repositories.save_task(task)
@@ -216,7 +276,7 @@ def calculate_stage_estimate(calculation_rule, values, other_total=0):
         InfoByRate.CalculationType.PERCENT,
         InfoByRate.CalculationType.MINIMUM_PERCENT,
     }:
-        result = values['base_hours'] * values['percent'] / Decimal('100')
+        result = values['base_hours'] * values['percent'] / PERCENT_DIVISOR
         if calculation_type == InfoByRate.CalculationType.MINIMUM_PERCENT:
             result = max(result, calculation_rule.minimum_hours)
     elif calculation_type == InfoByRate.CalculationType.AI_MULTIPLIER:
@@ -224,21 +284,21 @@ def calculate_stage_estimate(calculation_rule, values, other_total=0):
     elif calculation_type == InfoByRate.CalculationType.PERT:
         result = (
             values['optimistic_hours']
-            + Decimal('4') * values['most_likely_hours']
+            + PERT_WEIGHT_MOST_LIKELY * values['most_likely_hours']
             + values['pessimistic_hours']
-        ) / Decimal('6')
+        ) / PERT_DIVISOR
     elif calculation_type == InfoByRate.CalculationType.COORDINATION:
         other_total = Decimal(str(other_total))
-        if other_total <= Decimal('8'):
-            result = Decimal('0.5')
-        elif other_total <= Decimal('20'):
-            result = Decimal('1')
+        if other_total <= COORDINATION_THRESHOLD_LOW:
+            result = COORDINATION_RESULT_SMALL
+        elif other_total <= COORDINATION_THRESHOLD_HIGH:
+            result = COORDINATION_RESULT_MEDIUM
         else:
-            result = Decimal('2')
+            result = COORDINATION_RESULT_LARGE
     else:
         raise ValueError('Для этапа не настроен автоматический расчет.')
 
-    return result.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    return result.quantize(ESTIMATE_PRECISION, rounding=ROUND_HALF_UP)
 
 
 @transaction.atomic
@@ -256,3 +316,34 @@ def save_stage_estimate(detail, estimated_time, values, actor):
 
 def delete_task(task):
     repositories.delete_task(task)
+
+
+def update_task_with_status_change(task, new_status, actor, comment=''):
+    """Обновляет задачу и при изменении статуса вызывает change_task_status."""
+    from task_tracking.services import change_task_status
+
+    original_status = task.status
+    updated_task = update_task(task, actor)
+    if new_status != original_status:
+        change_task_status(
+            task.pk,
+            new_status,
+            actor,
+            comment,
+        )
+    return updated_task
+
+
+def update_task_detail_with_status_change(detail, new_status, actor):
+    """Обновляет подэтап и при изменении статуса вызывает change_task_detail_status."""
+    from task_tracking.services import change_task_detail_status
+
+    original_status = detail.status
+    updated_detail = update_task_detail(detail, actor)
+    if new_status != original_status:
+        change_task_detail_status(
+            detail.pk,
+            new_status,
+            actor,
+        )
+    return updated_detail

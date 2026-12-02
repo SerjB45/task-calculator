@@ -18,7 +18,6 @@ from .documents import build_specification_document
 from .models import Specification, SpecificationItem
 from .services import (
     SpecificationTaskAlreadyExistsError,
-    TransferredSpecificationError,
     can_manage_specification,
     create_task_from_specification,
     delete_specification,

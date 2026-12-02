@@ -1,3 +1,5 @@
+from django.db.models import Prefetch
+
 from .models import TaskDetailStatusHistory, TaskStatusHistory, TimeEntry
 
 
@@ -24,11 +26,6 @@ def get_task_detail_for_status_change(task_detail_id):
         'task',
         'assigned_to',
     ).get(pk=task_detail_id)
-
-
-def save_task_detail(detail):
-    detail.save()
-    return detail
 
 
 def create_task_detail_status_history(
@@ -93,24 +90,26 @@ def get_time_entry(entry_id):
     ).get(pk=entry_id)
 
 
-def save_time_entry(entry):
-    entry.save()
-    return entry
-
-
-def delete_time_entry(entry):
-    entry.delete()
-
-
-def list_time_entries(task_id):
-    return TimeEntry.objects.select_related(
-        'logged_by',
-        'task_detail',
-    ).filter(task_detail__task_id=task_id)
-
-
 def list_detail_time_entries(task_detail_id):
     return TimeEntry.objects.select_related(
         'logged_by',
         'updated_by',
     ).filter(task_detail_id=task_detail_id)
+
+
+def get_task_detail_status_history_count(task_id):
+    return TaskDetailStatusHistory.objects.filter(
+        task_detail__task_id=task_id,
+    ).count()
+
+
+def prefetch_time_entries(details):
+    """Добавляет prefetch time_entries к querysourсe деталей задачи."""
+    if not details:
+        return details
+    time_entries = TimeEntry.objects.select_related(
+        'logged_by',
+    ).order_by('-logged_at', '-pk')
+    return details.prefetch_related(
+        Prefetch('time_entries', queryset=time_entries),
+    )

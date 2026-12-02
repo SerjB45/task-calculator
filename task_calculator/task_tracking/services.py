@@ -6,11 +6,7 @@ from django.utils import timezone
 
 from calculator.models import Task
 from calculator.permissions import can_edit_task
-from calculator.repositories import (
-    recompute_task_total,
-    save_task,
-    save_task_detail,
-)
+from calculator.repositories import recompute_task_total
 
 from . import repositories
 from .workflow import ALLOWED_STATUS_TRANSITIONS
@@ -50,7 +46,7 @@ def change_task_status(task_id, new_status, actor, comment=''):
         task.completed_at = timezone.now()
     elif old_status == Task.Status.COMPLETED:
         task.completed_at = None
-    save_task(task)
+    task.save()
     repositories.create_status_history(
         task=task,
         previous_status=old_status,
@@ -83,7 +79,7 @@ def log_time(task_detail_id, duration, note, actor):
         Decimal(str(detail.time_spent)) + duration
     )
     detail.updated_by = actor
-    save_task_detail(detail)
+    detail.save()
     recompute_task_total(detail.task_id, actor)
     return entry
 
@@ -110,7 +106,7 @@ def change_task_detail_status(
     old_status = detail.status
     detail.status = new_status
     detail.updated_by = actor
-    repositories.save_task_detail(detail)
+    detail.save()
     repositories.create_task_detail_status_history(
         task_detail=detail,
         previous_status=old_status,
@@ -145,10 +141,10 @@ def correct_time_entry(entry_id, duration, note, actor):
     entry.duration = duration
     entry.note = note
     entry.updated_by = actor
-    repositories.save_time_entry(entry)
+    entry.save()
     detail.time_spent = float(updated_total)
     detail.updated_by = actor
-    save_task_detail(detail)
+    detail.save()
     recompute_task_total(detail.task_id, actor)
     return entry
 
@@ -171,6 +167,6 @@ def delete_time_entry(entry_id, actor):
     task_id = detail.task_id
     detail.time_spent = float(updated_total)
     detail.updated_by = actor
-    save_task_detail(detail)
-    repositories.delete_time_entry(entry)
+    detail.save()
+    entry.delete()
     recompute_task_total(task_id, actor)

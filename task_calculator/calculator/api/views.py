@@ -26,15 +26,12 @@ from ..services import (
     create_task_with_methodology,
     delete_task as delete_task_service,
     delete_task_detail,
+    get_detail_permissions,
     get_editable_task,
-    update_task as update_task_service,
-    update_task_detail,
+    get_task_status_history_count,
+    update_task_detail_with_status_change,
+    update_task_with_status_change,
     save_stage_estimate,
-)
-from task_tracking import repositories as task_tracking_repositories
-from task_tracking.services import (
-    change_task_detail_status,
-    change_task_status,
 )
 
 
@@ -104,21 +101,9 @@ def task_details(request, pk):
     )
     for detail in details:
         detail.calculation_rule = calculation_rules.get(detail.stage)
-        detail.can_work_on_detail = (
-            can_edit_task(request.user, task)
-            or detail.assigned_to_id == request.user.pk
-            or (
-                detail.assigned_to_id is None
-                and task.assigned_to_id == request.user.pk
-            )
-        )
-        detail.can_view_time_entries = (
-            detail.can_work_on_detail
-            or any(
-                entry.logged_by_id == request.user.pk
-                for entry in detail.time_entries.all()
-            )
-        )
+        permissions = get_detail_permissions(request.user, task, detail)
+        detail.can_work_on_detail = permissions['can_work_on_detail']
+        detail.can_view_time_entries = permissions['can_view_time_entries']
     return render(
         request,
         'calculator/task_details.html',
@@ -133,12 +118,7 @@ def task_details(request, pk):
                     assigned_to_id=request.user.pk,
                 ).exists()
             ),
-            'status_history_count': (
-                task.status_history.count()
-                + task_tracking_repositories.get_task_detail_status_history(
-                    task.pk,
-                ).count()
-            ),
+            'status_history_count': get_task_status_history_count(task.pk),
         },
     )
 
@@ -149,31 +129,15 @@ def detail_details(request, pk):
         detail = repositories.get_task_detail(pk)
     except TaskDetail.DoesNotExist as error:
         raise Http404 from error
+    permissions = get_detail_permissions(request.user, detail.task, detail)
     return render(
         request,
         'calculator/detail_details.html',
         {
             'detail': detail,
             'can_edit_task': can_edit_task(request.user, detail.task),
-            'can_log_time': (
-                can_edit_task(request.user, detail.task)
-                or detail.assigned_to_id == request.user.pk
-                or (
-                    detail.assigned_to_id is None
-                    and detail.task.assigned_to_id == request.user.pk
-                )
-            ),
-            'can_view_time_entries': (
-                can_edit_task(request.user, detail.task)
-                or detail.assigned_to_id == request.user.pk
-                or (
-                    detail.assigned_to_id is None
-                    and detail.task.assigned_to_id == request.user.pk
-                )
-                or detail.time_entries.filter(
-                    logged_by_id=request.user.pk,
-                ).exists()
-            ),
+            'can_log_time': permissions['can_log_time'],
+            'can_view_time_entries': permissions['can_view_time_entries'],
         },
     )
 
@@ -335,7 +299,6 @@ def edit_task(request, pk):
             status_comment = form.cleaned_data['status_comment']
             updated_task = form.save(commit=False)
             updated_task.status = task.status
-            update_task_service(updated_task, request.user)
             if (
                 can_assign
                 and form.cleaned_data['assigned_to']
@@ -346,13 +309,12 @@ def edit_task(request, pk):
                     form.cleaned_data['assigned_to'],
                     request.user,
                 )
-            if new_status != task.status:
-                change_task_status(
-                    task.pk,
-                    new_status,
-                    request.user,
-                    status_comment,
-                )
+            update_task_with_status_change(
+                updated_task,
+                new_status,
+                request.user,
+                status_comment,
+            )
             return redirect('task_details', pk=task.id)
     else:
         form = TaskEditForm(instance=task, can_assign=can_assign)
@@ -399,13 +361,11 @@ def edit_detail(request, pk):
             new_status = form.cleaned_data['status']
             updated_detail = form.save(commit=False)
             updated_detail.status = original_status
-            update_task_detail(updated_detail, request.user)
-            if new_status != original_status:
-                change_task_detail_status(
-                    detail.pk,
-                    new_status,
-                    request.user,
-                )
+            update_task_detail_with_status_change(
+                updated_detail,
+                new_status,
+                request.user,
+            )
             return redirect('task_details', pk=detail.task.id)
     else:
         form = TaskDetailForm(instance=detail)

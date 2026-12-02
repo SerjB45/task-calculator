@@ -40,7 +40,7 @@ def save_specification(specification, actor, *, is_new=False):
     if is_new:
         specification.created_by = actor
     specification.updated_by = actor
-    return repositories.save_specification(specification)
+    specification.save()
 
 
 @transaction.atomic
@@ -48,7 +48,7 @@ def save_specification_item(item, actor, *, is_new=False):
     if is_new:
         item.created_by = actor
     item.updated_by = actor
-    repositories.save_specification_item(item)
+    item.save()
     if item.task_detail_id:
         item.task_detail.stage = item.title
         item.task_detail.description = item.description
@@ -64,13 +64,13 @@ def save_specification_item(item, actor, *, is_new=False):
 def delete_specification(specification):
     if repositories.has_transferred_items(specification):
         raise TransferredSpecificationError
-    repositories.delete_specification(specification)
+    specification.delete()
 
 
 def delete_specification_item(item):
     if item.task_detail_id:
         raise TransferredSpecificationError
-    repositories.delete_specification_item(item)
+    item.delete()
 
 
 @transaction.atomic
@@ -98,7 +98,7 @@ def create_task_from_specification(
         specification.task = task
         specification.transferred_at = timezone.now()
         specification.updated_by = actor
-        repositories.save_specification(specification)
+        specification.save()
     return task
 
 
@@ -144,13 +144,12 @@ def transfer_specification(specification, task, development_stage, actor):
             )
             item.task_detail = detail
             item.updated_by = actor
-            repositories.save_specification_item(
-                item,
+            item.save(
                 update_fields=('task_detail', 'updated_by', 'updated_at'),
             )
 
     specification.task = task
     specification.transferred_at = timezone.now()
     specification.updated_by = actor
-    repositories.save_specification(specification)
+    specification.save()
     return True

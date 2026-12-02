@@ -4,9 +4,14 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
 from django.shortcuts import redirect, render
 
-from calculator import repositories as calculator_repositories
 from calculator.models import Task, TaskDetail
 from calculator.permissions import can_edit_task
+from calculator.services import (
+    get_detail_permissions,
+    get_editable_task,
+    get_task_detail_by_id,
+    get_task_details_page,
+)
 
 from . import repositories
 from .forms import (
@@ -25,23 +30,12 @@ from .services import (
 )
 
 
-def _can_log_time(user, detail):
-    return (
-        can_edit_task(user, detail.task)
-        or detail.assigned_to_id == user.pk
-        or (
-            detail.assigned_to_id is None
-            and detail.task.assigned_to_id == user.pk
-        )
-    )
-
-
 @login_required
 def change_status(request, task_id):
     if request.method != 'POST':
         raise PermissionDenied
     try:
-        task = calculator_repositories.get_task_for_editing(task_id)
+        task = get_editable_task(request.user, task_id)
     except Task.DoesNotExist as error:
         raise Http404 from error
     form = TaskStatusForm(request.POST, task=task)
@@ -72,7 +66,7 @@ def change_status(request, task_id):
 @login_required
 def status_history(request, task_id):
     try:
-        task = calculator_repositories.get_task_details_page(task_id)
+        task = get_task_details_page(task_id)
     except Task.DoesNotExist as error:
         raise Http404 from error
     if not (
@@ -98,16 +92,12 @@ def add_time_entry(request, task_detail_id):
     if request.method not in ('GET', 'POST'):
         raise PermissionDenied
     try:
-        detail = calculator_repositories.get_task_detail(task_detail_id)
+        detail = get_task_detail_by_id(task_detail_id)
     except TaskDetail.DoesNotExist as error:
         raise Http404 from error
-    can_log = _can_log_time(request.user, detail)
-    can_view = (
-        can_log
-        or detail.time_entries.filter(
-            logged_by_id=request.user.pk,
-        ).exists()
-    )
+    permissions = get_detail_permissions(request.user, detail.task, detail)
+    can_log = permissions['can_log_time']
+    can_view = permissions['can_view_time_entries']
     if not can_view:
         raise PermissionDenied
 
@@ -174,7 +164,7 @@ def change_detail_status(request, task_detail_id):
     if request.method != 'POST':
         raise PermissionDenied
     try:
-        detail = calculator_repositories.get_task_detail(task_detail_id)
+        detail = get_task_detail_by_id(task_detail_id)
     except TaskDetail.DoesNotExist as error:
         raise Http404 from error
     form = TaskDetailStatusForm(request.POST)
@@ -258,7 +248,9 @@ def remove_time_entry(request, entry_id):
         raise Http404 from error
     if not _can_correct_time_entry(request.user, entry):
         raise PermissionDenied
-    can_log = _can_log_time(request.user, entry.task_detail)
+    can_log = get_detail_permissions(
+        request.user, entry.task_detail.task, entry.task_detail
+    )['can_log_time']
     task_detail_id = entry.task_detail_id
     task_id = entry.task_detail.task_id
     try:

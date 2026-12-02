@@ -14,7 +14,7 @@
         {% csrf_token %}
         {% include 'shared/_form_fields.html' %}
         <div class="d-flex flex-wrap gap-2 pt-2">
-            <button type="submit" class="btn btn-primary">Сохранить</button>
+            <button type="submit" class="btn btn-primary">Сохранить изменения</button>
             <a href="{% url 'task_details' task.id %}" class="btn btn-outline-secondary">Отмена</a>
         </div>
     </form>

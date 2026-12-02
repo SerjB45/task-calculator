@@ -1,0 +1,90 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}Трудозатраты — {{ detail.stage }}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'detail_details' detail.pk %}" class="small text-decoration-none">
+        &larr; К этапу
+    </a>
+    <h1 class="mt-2">Фиксация трудозатрат</h1>
+    <p class="page-subtitle mb-0">{{ detail.task.title }} · {{ detail.stage }}</p>
+</div>
+
+{% if can_log_time %}
+<section class="content-panel p-3 p-md-4 mb-4">
+    <h2 class="h5 mb-3">Добавить запись</h2>
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">Зафиксировать время</button>
+            <a href="{% url 'task_details' detail.task_id %}" class="btn btn-outline-secondary">
+                К задаче
+            </a>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h4 mb-0">Записи по этапу</h2>
+    <span class="fw-semibold">Итого: {{ detail.time_spent|floatformat:2 }} ч.</span>
+</div>
+
+<section class="content-panel">
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Время, ч</th>
+                    <th scope="col">Автор</th>
+                    <th scope="col">Комментарий</th>
+                    <th scope="col">Последнее исправление</th>
+                    <th scope="col">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in entries %}
+                    <tr>
+                        <td class="text-nowrap">{{ entry.logged_at|date:"d.m.Y H:i" }}</td>
+                        <td>{{ entry.duration|floatformat:2 }}</td>
+                        <td>{{ entry.logged_by|default:"Пользователь удален" }}</td>
+                        <td>{{ entry.note|default:"—"|linebreaksbr }}</td>
+                        <td>
+                            {% if entry.updated_by %}
+                                {{ entry.updated_at|date:"d.m.Y H:i" }} · {{ entry.updated_by }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if can_edit_task or entry.logged_by_id == user.id %}
+                                <div class="action-buttons">
+                                    <a href="{% url 'edit_time_entry' entry.pk %}"
+                                       class="btn btn-outline-secondary btn-sm">Исправить</a>
+                                    <form method="post" action="{% url 'delete_time_entry' entry.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            Удалить
+                                        </button>
+                                    </form>
+                                </div>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="py-4 text-center text-muted">
+                            Записей трудозатрат пока нет.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

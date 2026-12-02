@@ -27,8 +27,30 @@ class TypeStages(AuditedModel):
 
 
 class Task(AuditedModel):
+    class Status(models.TextChoices):
+        NEW = 'new', 'Новая'
+        IN_PROGRESS = 'in_progress', 'В работе'
+        BLOCKED = 'blocked', 'Заблокирована'
+        COMPLETED = 'completed', 'Завершена'
+
     title = models.CharField(max_length=255, verbose_name='Название задачи')
     total_time = models.FloatField(default=0, verbose_name='Итоговое время')
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.NEW,
+        verbose_name='Статус',
+    )
+    started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Дата начала работы',
+    )
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Дата завершения',
+    )
     assigned_to = models.ForeignKey(
         'calculator.MyUser',
         on_delete=models.SET_NULL,
@@ -57,11 +79,25 @@ class Task(AuditedModel):
 
 
 class TaskDetail(AuditedModel):
+    status = models.CharField(
+        max_length=20,
+        choices=Task.Status.choices,
+        default=Task.Status.NEW,
+        verbose_name='Статус этапа',
+    )
     task = models.ForeignKey(
         Task,
         on_delete=models.CASCADE,
         related_name='details',
         verbose_name='Связанная задача',
+    )
+    assigned_to = models.ForeignKey(
+        'calculator.MyUser',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_task_details',
+        verbose_name='Исполнитель подэтапа',
     )
     stage = models.CharField(max_length=255, verbose_name='Этап разработки')
     description = models.TextField(blank=True, verbose_name='Описание')

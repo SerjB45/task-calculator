@@ -14,6 +14,7 @@ from .services import (
     delete_task_detail,
     update_task_detail,
 )
+from task_tracking.models import TaskDetailStatusHistory, TaskStatusHistory
 
 
 class TaskAssignmentPermissionTests(TestCase):
@@ -89,13 +90,103 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertEqual(creator_response.status_code, 200)
         self.assertEqual(manager_response.status_code, 200)
         self.assertEqual(other_response.status_code, 403)
-
+        self.assertContains(manager_response, 'name="assigned_to"')
+        self.assertContains(manager_response, 'name="status"')
+        self.assertNotContains(creator_response, 'name="assigned_to"')
+        self.assertContains(creator_response, 'name="status"')
         self.task.assigned_to = self.assignee
         self.task.save()
         assignee_response = self.edit_task_response(self.assignee)
         other_response = self.edit_task_response(self.other_user)
         self.assertEqual(assignee_response.status_code, 200)
         self.assertEqual(other_response.status_code, 403)
+
+    def test_task_edit_page_updates_status_and_manager_assignment(self):
+        self.client.force_login(self.manager)
+        response = self.client.post(
+            f'/task/edit/{self.task.pk}/',
+            {
+                'title': 'Updated task',
+                'customer': 'Customer',
+                'methodology': self.task.methodology_id,
+                'status': Task.Status.IN_PROGRESS,
+                'status_comment': 'Starting now',
+                'assigned_to': self.assignee.pk,
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            f'/task/{self.task.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.task.refresh_from_db()
+        self.detail.refresh_from_db()
+        self.assertEqual(self.task.title, 'Updated task')
+        self.assertEqual(self.task.status, Task.Status.IN_PROGRESS)
+        self.assertEqual(self.task.assigned_to, self.assignee)
+        self.assertEqual(self.detail.assigned_to, self.assignee)
+        self.assertEqual(
+            TaskStatusHistory.objects.get(task=self.task).comment,
+            'Starting now',
+        )
+
+    def test_stage_edit_page_excludes_actual_time_and_tracks_status(self):
+        self.detail.time_spent = 4
+        self.detail.save()
+        self.client.force_login(self.creator)
+
+        edit_page = self.client.get(f'/detail/edit/{self.detail.pk}/')
+        self.assertEqual(edit_page.status_code, 200)
+        self.assertContains(edit_page, 'Статус этапа')
+        self.assertNotContains(edit_page, 'name="time_spent"')
+
+        response = self.client.post(
+            f'/detail/edit/{self.detail.pk}/',
+            {
+                'stage': 'Revised implementation',
+                'description': 'Expanded details',
+                'name_stage_task': self.stage.pk,
+                'assigned_to': self.assignee.pk,
+                'estimated_time': '6.50',
+                'status': Task.Status.BLOCKED,
+            },
+        )
+        self.assertRedirects(
+            response,
+            f'/task/{self.task.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.detail.refresh_from_db()
+        self.assertEqual(self.detail.stage, 'Revised implementation')
+        self.assertEqual(self.detail.description, 'Expanded details')
+        self.assertEqual(self.detail.assigned_to, self.assignee)
+        self.assertEqual(str(self.detail.estimated_time), '6.50')
+        self.assertEqual(self.detail.status, Task.Status.BLOCKED)
+        self.assertEqual(self.detail.time_spent, 4)
+        self.assertTrue(
+            TaskDetailStatusHistory.objects.filter(
+                task_detail=self.detail,
+                new_status=Task.Status.BLOCKED,
+            ).exists()
+        )
+
+    def test_task_page_hides_stage_description_and_detail_page_shows_it(self):
+        self.detail.description = 'Private implementation details'
+        self.detail.save()
+        self.client.force_login(self.creator)
+
+        response = self.client.get(f'/task/{self.task.pk}/')
+        self.assertNotContains(response, 'Private implementation details')
+        self.assertContains(
+            response,
+            f'href="/detail/{self.detail.pk}/"',
+        )
+        self.assertContains(response, 'Фиксация трудозатрат')
+
+        response = self.client.get(f'/detail/{self.detail.pk}/')
+        self.assertContains(response, 'Private implementation details')
+        self.assertContains(response, 'Изменить этап')
 
     def test_task_edit_and_stage_changes_are_restricted(self):
         self.client.force_login(self.other_user)

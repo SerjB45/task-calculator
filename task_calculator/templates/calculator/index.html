@@ -18,6 +18,7 @@
                 <tr>
                     <th scope="col">№</th>
                     <th scope="col">Задача</th>
+                    <th scope="col">Статус</th>
                     <th scope="col">Методика</th>
                     <th scope="col">Заказчик</th>
                     <th scope="col">Создана</th>
@@ -36,6 +37,7 @@
                                 {{ task.title }}
                             </a>
                         </td>
+                        <td><span class="badge text-bg-secondary">{{ task.get_status_display }}</span></td>
                         <td>{{ task.methodology|default:"—" }}</td>
                         <td>{{ task.customer|default:"—" }}</td>
                         <td class="text-nowrap">{{ task.created_at|date:"d.m.Y H:i" }}</td>
@@ -60,7 +62,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="9" class="py-5 text-center">
+                        <td colspan="10" class="py-5 text-center">
                             <p class="fw-semibold mb-1">Задач пока нет</p>
                             <p class="text-muted mb-3">Создайте задачу, чтобы начать учитывать трудозатраты.</p>
                             <a href="{% url 'create_task' %}" class="btn btn-primary">Создать задачу</a>

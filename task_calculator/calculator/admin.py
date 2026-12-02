@@ -23,6 +23,18 @@ class AuditAdmin(admin.ModelAdmin):
         super().delete_model(request, obj)
 
 
-admin.site.register(Task, AuditAdmin)
-admin.site.register(TaskDetail, AuditAdmin)
+class TaskAdmin(AuditAdmin):
+    readonly_fields = AuditAdmin.readonly_fields + (
+        'status',
+        'started_at',
+        'completed_at',
+    )
+
+
+class TaskDetailAdmin(AuditAdmin):
+    readonly_fields = AuditAdmin.readonly_fields + ('status',)
+
+
+admin.site.register(Task, TaskAdmin)
+admin.site.register(TaskDetail, TaskDetailAdmin)
 admin.site.register(TypeStages, AuditAdmin)

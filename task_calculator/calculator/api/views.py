@@ -1,12 +1,14 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
 from ..forms import (
     TaskAssignmentForm,
     TaskDetailForm,
+    TaskEditForm,
     TaskForm,
 )
 from .. import repositories
@@ -23,6 +25,11 @@ from ..services import (
     get_editable_task,
     update_task as update_task_service,
     update_task_detail,
+)
+from task_tracking import repositories as task_tracking_repositories
+from task_tracking.services import (
+    change_task_detail_status,
+    change_task_status,
 )
 
 
@@ -79,7 +86,23 @@ def task_details(request, pk):
         task = repositories.get_task_details_page(pk)
     except Task.DoesNotExist as error:
         raise Http404 from error
-    details = task.details.all()
+    details = list(task.details.all())
+    for detail in details:
+        detail.can_work_on_detail = (
+            can_edit_task(request.user, task)
+            or detail.assigned_to_id == request.user.pk
+            or (
+                detail.assigned_to_id is None
+                and task.assigned_to_id == request.user.pk
+            )
+        )
+        detail.can_view_time_entries = (
+            detail.can_work_on_detail
+            or any(
+                entry.logged_by_id == request.user.pk
+                for entry in detail.time_entries.all()
+            )
+        )
     return render(
         request,
         'calculator/task_details.html',
@@ -87,9 +110,53 @@ def task_details(request, pk):
             'task': task,
             'details': details,
             'can_edit_task': can_edit_task(request.user, task),
-            'assignment_form': TaskAssignmentForm(
-                initial={'assigned_to': task.assigned_to_id}
-            ) if request.user.is_manager or request.user.is_superuser else None,
+            'can_view_status_history': (
+                can_edit_task(request.user, task)
+                or task.details.filter(
+                    assigned_to_id=request.user.pk,
+                ).exists()
+            ),
+            'status_history_count': (
+                task.status_history.count()
+                + task_tracking_repositories.get_task_detail_status_history(
+                    task.pk,
+                ).count()
+            ),
+        },
+    )
+
+
+@login_required
+def detail_details(request, pk):
+    try:
+        detail = repositories.get_task_detail(pk)
+    except TaskDetail.DoesNotExist as error:
+        raise Http404 from error
+    return render(
+        request,
+        'calculator/detail_details.html',
+        {
+            'detail': detail,
+            'can_edit_task': can_edit_task(request.user, detail.task),
+            'can_log_time': (
+                can_edit_task(request.user, detail.task)
+                or detail.assigned_to_id == request.user.pk
+                or (
+                    detail.assigned_to_id is None
+                    and detail.task.assigned_to_id == request.user.pk
+                )
+            ),
+            'can_view_time_entries': (
+                can_edit_task(request.user, detail.task)
+                or detail.assigned_to_id == request.user.pk
+                or (
+                    detail.assigned_to_id is None
+                    and detail.task.assigned_to_id == request.user.pk
+                )
+                or detail.time_entries.filter(
+                    logged_by_id=request.user.pk,
+                ).exists()
+            ),
         },
     )
 
@@ -139,16 +206,43 @@ def delete_task(request, pk):
 
 
 @login_required
+@transaction.atomic
 def edit_task(request, pk):
     task = get_task_for_edit(request.user, pk)
+    can_assign = request.user.is_manager or request.user.is_superuser
 
     if request.method == 'POST':
-        form = TaskForm(request.POST, instance=task)
+        form = TaskEditForm(
+            request.POST,
+            instance=task,
+            can_assign=can_assign,
+        )
         if form.is_valid():
-            update_task_service(form.save(commit=False), request.user)
+            new_status = form.cleaned_data['status']
+            status_comment = form.cleaned_data['status_comment']
+            updated_task = form.save(commit=False)
+            updated_task.status = task.status
+            update_task_service(updated_task, request.user)
+            if (
+                can_assign
+                and form.cleaned_data['assigned_to']
+                != task.assigned_to
+            ):
+                assign_task_service(
+                    updated_task,
+                    form.cleaned_data['assigned_to'],
+                    request.user,
+                )
+            if new_status != task.status:
+                change_task_status(
+                    task.pk,
+                    new_status,
+                    request.user,
+                    status_comment,
+                )
             return redirect('task_details', pk=task.id)
     else:
-        form = TaskForm(instance=task)
+        form = TaskEditForm(instance=task, can_assign=can_assign)
     return render(
         request,
         'calculator/edit_task.html',
@@ -184,11 +278,21 @@ def edit_detail(request, pk):
         raise Http404 from error
 
     get_task_for_edit(request.user, detail.task_id)
+    original_status = detail.status
 
     if request.method == 'POST':
         form = TaskDetailForm(request.POST, instance=detail)
         if form.is_valid():
-            update_task_detail(form.save(commit=False), request.user)
+            new_status = form.cleaned_data['status']
+            updated_detail = form.save(commit=False)
+            updated_detail.status = original_status
+            update_task_detail(updated_detail, request.user)
+            if new_status != original_status:
+                change_task_detail_status(
+                    detail.pk,
+                    new_status,
+                    request.user,
+                )
             return redirect('task_details', pk=detail.task.id)
     else:
         form = TaskDetailForm(instance=detail)

@@ -24,6 +24,7 @@ urlpatterns = [
     path('accounts/', include(auth_urlpatterns)),
     path('users/', include('users.urls')),
     path('info-by-rate/', include('methodologies.urls')),
+    path('tracking/', include('task_tracking.urls')),
     path('specifications/', include('specifications.urls')),
     path('', include('calculator.urls')),
 ]

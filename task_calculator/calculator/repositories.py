@@ -2,6 +2,7 @@ from django.db.models import Prefetch, Sum
 from django.utils import timezone
 
 from methodologies.models import InfoByRate
+from task_tracking.models import TimeEntry
 
 from .models import Task, TaskDetail
 
@@ -33,8 +34,14 @@ def get_task_for_editing(task_id):
 
 
 def get_task_details_page(task_id):
+    time_entries = TimeEntry.objects.select_related(
+        'logged_by',
+    ).order_by('-logged_at', '-pk')
     details = TaskDetail.objects.select_related(
         'name_stage_task',
+        'assigned_to',
+    ).prefetch_related(
+        Prefetch('time_entries', queryset=time_entries),
     ).order_by('name_stage_task__numb', 'id')
     return Task.objects.select_related(
         'methodology',
@@ -52,7 +59,15 @@ def get_methodology_estimates(methodology_id):
 
 
 def get_task_detail(task_detail_id):
-    return TaskDetail.objects.select_related('task').get(pk=task_detail_id)
+    return TaskDetail.objects.select_related(
+        'task',
+        'task__assigned_to',
+        'task__created_by',
+        'assigned_to',
+        'name_stage_task',
+        'created_by',
+        'updated_by',
+    ).get(pk=task_detail_id)
 
 
 def get_task_for_assignment(task_id):
@@ -73,6 +88,26 @@ def save_task(task):
 
 def create_task_details(details):
     return TaskDetail.objects.bulk_create(details)
+
+
+def assign_default_task_details(
+    task_id,
+    previous_assignee_id,
+    assignee,
+    actor,
+):
+    from django.db.models import Q
+
+    inherited_assignee = Q(assigned_to__isnull=True)
+    if previous_assignee_id:
+        inherited_assignee |= Q(assigned_to_id=previous_assignee_id)
+    TaskDetail.objects.filter(
+        task_id=task_id,
+    ).filter(inherited_assignee).update(
+        assigned_to=assignee,
+        updated_by=actor,
+        updated_at=timezone.now(),
+    )
 
 
 def save_task_detail(detail):

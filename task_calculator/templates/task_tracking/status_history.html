@@ -1,0 +1,88 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}История статусов — {{ task.title }}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'task_details' task.pk %}" class="small text-decoration-none">
+        &larr; К задаче
+    </a>
+    <h1 class="mt-2">История статусов</h1>
+    <p class="page-subtitle mb-0">{{ task.title }}</p>
+</div>
+
+<section class="content-panel">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col">Изменил</th>
+                    <th scope="col">Комментарий</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for event in history %}
+                    <tr>
+                        <td class="text-nowrap">{{ event.changed_at|date:"d.m.Y H:i" }}</td>
+                        <td>
+                            {{ event.get_previous_status_display }}
+                            &rarr;
+                            <strong>{{ event.get_new_status_display }}</strong>
+                        </td>
+                        <td>{{ event.changed_by|default:"Пользователь удален" }}</td>
+                        <td>{{ event.comment|default:"—"|linebreaksbr }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" class="py-5 text-center text-muted">
+                            Изменений статуса пока не было.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="page-heading mt-4">
+    <h2 class="h4">История статусов этапов</h2>
+</div>
+<section class="content-panel">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Этап</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col">Изменил</th>
+                    <th scope="col">Комментарий</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for event in stage_history %}
+                    <tr>
+                        <td class="text-nowrap">{{ event.changed_at|date:"d.m.Y H:i" }}</td>
+                        <td>{{ event.task_detail.stage }}</td>
+                        <td>
+                            {{ event.get_previous_status_display }}
+                            &rarr;
+                            <strong>{{ event.get_new_status_display }}</strong>
+                        </td>
+                        <td>{{ event.changed_by|default:"Пользователь удален" }}</td>
+                        <td>{{ event.comment|default:"—"|linebreaksbr }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="py-4 text-center text-muted">
+                            Изменений статусов этапов пока не было.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

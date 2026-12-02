@@ -18,6 +18,7 @@ def create_task_with_methodology(task, actor):
     repositories.create_task_details([
         TaskDetail(
             task=task,
+            assigned_to=task.assigned_to,
             stage=estimate.stage,
             time_spent=0,
             name_stage_task=estimate.name_stage_info,
@@ -31,6 +32,9 @@ def create_task_with_methodology(task, actor):
 
 @transaction.atomic
 def create_task_detail(*, task, actor, **fields):
+    if not fields.get('assigned_to'):
+        fields['assigned_to'] = task.assigned_to
+    fields.setdefault('time_spent', 0)
     detail = TaskDetail(
         task=task,
         created_by=actor,
@@ -63,13 +67,28 @@ def delete_task_detail(detail, actor):
 
 
 def assign_task(task, assignee, actor):
+    previous_assignee_id = task.assigned_to_id
     task.assigned_to = assignee
     task.updated_by = actor
     repositories.save_task(task)
+    repositories.assign_default_task_details(
+        task.pk,
+        previous_assignee_id,
+        assignee,
+        actor,
+    )
 
 
 def claim_task(task_id, actor):
-    return repositories.claim_unassigned_task(task_id, actor)
+    claimed = repositories.claim_unassigned_task(task_id, actor)
+    if claimed:
+        repositories.assign_default_task_details(
+            task_id,
+            None,
+            actor,
+            actor,
+        )
+    return claimed
 
 
 def get_editable_task(user, task_id):

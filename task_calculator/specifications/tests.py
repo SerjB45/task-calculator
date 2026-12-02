@@ -133,7 +133,7 @@ class SpecificationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         detail.refresh_from_db()
         self.assertEqual(str(detail.estimated_time), '4.50')
-        self.assertEqual(detail.time_spent, 1.25)
+        self.assertEqual(detail.time_spent, 0)
         self.assertEqual(detail.updated_by, self.user)
 
         response = self.client.post(
@@ -146,7 +146,7 @@ class SpecificationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         detail.refresh_from_db()
         self.assertEqual(str(detail.estimated_time), '4.50')
-        self.assertEqual(detail.time_spent, 1.25)
+        self.assertEqual(detail.time_spent, 0)
         self.assertEqual(self.task.details.count(), 1)
 
     def test_exports_complete_docx_specification_with_estimate(self):

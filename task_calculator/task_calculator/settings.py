@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     'common.apps.CommonConfig',
     'users.apps.UsersConfig',
     'calculator.apps.CalculatorConfig',
+    'task_tracking.apps.TaskTrackingConfig',
     'methodologies.apps.MethodologiesConfig',
     'specifications.apps.SpecificationsConfig',
 ]

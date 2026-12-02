@@ -39,7 +39,7 @@ def build_task_workload_report(task, details):
         ('Заказчик', task.customer or '—'),
         ('Методика', str(task.methodology) if task.methodology else '—'),
         ('Создана', task.created_at.strftime('%d.%m.%Y %H:%M')),
-        ('Тип данных', 'Фактически записанное время по этапам'),
+        ('Тип данных', 'Оцененное время по этапам'),
     )
     for row_number, (label, value) in enumerate(metadata, start=3):
         label_cell = write_text(row_number, 1, label)
@@ -70,7 +70,7 @@ def build_task_workload_report(task, details):
     ):
         write_text(row_number, 1, detail.name_stage_task)
         write_text(row_number, 2, detail.stage)
-        hours = Decimal(str(detail.time_spent))
+        hours = Decimal(str(detail.estimated_time))
         total_time += hours
         time_cell = worksheet.cell(
             row=row_number,

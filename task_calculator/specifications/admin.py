@@ -8,6 +8,17 @@ from .services import (
 )
 
 
+class SpecificationItemInline(admin.TabularInline):
+    model = SpecificationItem
+    extra = 0
+    readonly_fields = ('created_at', 'updated_at', 'created_by', 'updated_by')
+
+    def has_delete_permission(self, request, obj=None):
+        if obj and obj.items.filter(task_detail__isnull=False).exists():
+            return False
+        return super().has_delete_permission(request, obj)
+
+
 class SpecificationAdmin(AuditAdminMixin):
     list_display = ('title', 'task', 'created_by', 'updated_at')
     inlines = (SpecificationItemInline,)
@@ -28,17 +39,6 @@ class SpecificationAdmin(AuditAdminMixin):
         for instance in formset.deleted_objects:
             delete_specification_item(instance)
         formset.save_m2m()
-
-
-class SpecificationItemInline(admin.TabularInline):
-    model = SpecificationItem
-    extra = 0
-    readonly_fields = ('created_at', 'updated_at', 'created_by', 'updated_by')
-
-    def has_delete_permission(self, request, obj=None):
-        if obj and obj.items.filter(task_detail__isnull=False).exists():
-            return False
-        return super().has_delete_permission(request, obj)
 
 
 class SpecificationItemAdmin(AuditAdminMixin):

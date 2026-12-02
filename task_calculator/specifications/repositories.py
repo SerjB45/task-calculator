@@ -1,0 +1,72 @@
+from django.db.models import Count, Prefetch
+
+from .models import Specification, SpecificationItem
+
+
+def list_specifications(*, user):
+    specifications = Specification.objects.select_related(
+        'task',
+        'created_by',
+    ).annotate(item_count=Count('items'))
+    if not (user.is_manager or user.is_superuser):
+        specifications = specifications.filter(created_by=user)
+    return specifications
+
+
+def get_specification(specification_id):
+    return Specification.objects.select_related(
+        'task',
+        'created_by',
+        'task__methodology',
+    ).prefetch_related(
+        Prefetch(
+            'items',
+            queryset=SpecificationItem.objects.select_related(
+                'task_detail',
+                'task_detail__name_stage_task',
+            ),
+        )
+    ).get(pk=specification_id)
+
+
+def get_specification_item(item_id):
+    return SpecificationItem.objects.select_related(
+        'specification',
+        'task_detail',
+        'task_detail__task',
+    ).get(pk=item_id)
+
+
+def save_specification(specification):
+    specification.save()
+    return specification
+
+
+def delete_specification(specification):
+    specification.delete()
+
+
+def has_transferred_items(specification):
+    return specification.items.filter(task_detail__isnull=False).exists()
+
+
+def list_items_for_transfer(specification):
+    return list(
+        specification.items.select_related('task_detail').order_by(
+            'position',
+            'pk',
+        )
+    )
+
+
+def has_task_detail(item):
+    return item.task_detail_id is not None
+
+
+def save_specification_item(item, *, update_fields=None):
+    item.save(update_fields=update_fields)
+    return item
+
+
+def delete_specification_item(item):
+    item.delete()

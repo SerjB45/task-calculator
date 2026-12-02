@@ -1,0 +1,115 @@
+from django.db.models import Prefetch, Sum
+from django.utils import timezone
+
+from methodologies.models import InfoByRate
+
+from .models import Task, TaskDetail
+
+
+def task_list():
+    return Task.objects.select_related(
+        'created_by',
+        'methodology',
+        'assigned_to',
+    )
+
+
+def get_task_for_report(task_id):
+    details = TaskDetail.objects.select_related(
+        'name_stage_task',
+    ).order_by('name_stage_task__numb', 'id')
+    return Task.objects.select_related(
+        'methodology',
+    ).prefetch_related(
+        Prefetch('details', queryset=details),
+    ).get(pk=task_id)
+
+
+def get_task_for_editing(task_id):
+    return Task.objects.select_related(
+        'created_by',
+        'assigned_to',
+    ).get(pk=task_id)
+
+
+def get_task_details_page(task_id):
+    details = TaskDetail.objects.select_related(
+        'name_stage_task',
+    ).order_by('name_stage_task__numb', 'id')
+    return Task.objects.select_related(
+        'methodology',
+        'assigned_to',
+        'created_by',
+    ).prefetch_related(
+        Prefetch('details', queryset=details),
+    ).get(pk=task_id)
+
+
+def get_methodology_estimates(methodology_id):
+    return InfoByRate.objects.select_related(
+        'name_stage_info',
+    ).filter(methodology_id=methodology_id)
+
+
+def get_task_detail(task_detail_id):
+    return TaskDetail.objects.select_related('task').get(pk=task_detail_id)
+
+
+def get_task_for_assignment(task_id):
+    return Task.objects.select_related('assigned_to').get(pk=task_id)
+
+
+def get_persisted_task_id(task_detail_id):
+    return TaskDetail.objects.filter(pk=task_detail_id).values_list(
+        'task_id',
+        flat=True,
+    ).first()
+
+
+def save_task(task):
+    task.save()
+    return task
+
+
+def create_task_details(details):
+    return TaskDetail.objects.bulk_create(details)
+
+
+def save_task_detail(detail):
+    detail.save()
+    return detail
+
+
+def remove_task_detail(detail):
+    detail.delete()
+
+
+def delete_task(task):
+    task.delete()
+
+
+def recompute_task_total(task_id, actor=None):
+    total = (
+        TaskDetail.objects.filter(task_id=task_id).aggregate(
+            total=Sum('time_spent')
+        )['total']
+        or 0
+    )
+    updates = {
+        'total_time': total,
+        'updated_at': timezone.now(),
+    }
+    if actor is not None:
+        updates['updated_by_id'] = actor.pk
+    Task.objects.filter(pk=task_id).update(**updates)
+
+
+def claim_unassigned_task(task_id, actor):
+    return Task.objects.filter(
+        pk=task_id,
+        assigned_to__isnull=True,
+    ).update(
+        assigned_to=actor,
+        updated_by=actor,
+        updated_at=timezone.now(),
+    )

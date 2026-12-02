@@ -4,7 +4,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from calculator.models import InfoByRate, Methodology, TypeStages
+from calculator.models import TypeStages
+from methodologies.models import InfoByRate, Methodology
 
 
 DATA_DIR = settings.BASE_DIR

@@ -1,0 +1,97 @@
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.utils import timezone
+
+from calculator.services import create_task_detail, update_task_detail
+
+from . import repositories
+
+
+class TransferredSpecificationError(Exception):
+    pass
+
+
+def can_manage_specification(user, specification):
+    return (
+        user.is_superuser
+        or user.is_manager
+        or specification.created_by_id == user.id
+    )
+
+
+def get_manageable_specification(user, specification_id):
+    specification = repositories.get_specification(specification_id)
+    if not can_manage_specification(user, specification):
+        raise PermissionDenied
+    return specification
+
+
+@transaction.atomic
+def save_specification(specification, actor, *, is_new=False):
+    if is_new:
+        specification.created_by = actor
+    specification.updated_by = actor
+    return repositories.save_specification(specification)
+
+
+@transaction.atomic
+def save_specification_item(item, actor, *, is_new=False):
+    if is_new:
+        item.created_by = actor
+    item.updated_by = actor
+    repositories.save_specification_item(item)
+    if item.task_detail_id:
+        item.task_detail.stage = item.title
+        item.task_detail.description = item.description
+        update_task_detail(item.task_detail, actor)
+    return item
+
+
+def delete_specification(specification):
+    if repositories.has_transferred_items(specification):
+        raise TransferredSpecificationError
+    repositories.delete_specification(specification)
+
+
+def delete_specification_item(item):
+    if item.task_detail_id:
+        raise TransferredSpecificationError
+    repositories.delete_specification_item(item)
+
+
+@transaction.atomic
+def transfer_specification(specification, task, development_stage, actor):
+    items = repositories.list_items_for_transfer(specification)
+    if not items:
+        return False
+
+    for item in items:
+        if item.task_detail_id:
+            detail = item.task_detail
+            detail.task = task
+            detail.name_stage_task = development_stage
+            detail.stage = item.title
+            detail.description = item.description
+            update_task_detail(detail, actor)
+        else:
+            detail = create_task_detail(
+                task=task,
+                stage=item.title,
+                description=item.description,
+                name_stage_task=development_stage,
+                estimated_time=None,
+                time_spent=0,
+                actor=actor,
+            )
+            item.task_detail = detail
+            item.updated_by = actor
+            repositories.save_specification_item(
+                item,
+                update_fields=('task_detail', 'updated_by', 'updated_at'),
+            )
+
+    specification.task = task
+    specification.transferred_at = timezone.now()
+    specification.updated_by = actor
+    repositories.save_specification(specification)
+    return True

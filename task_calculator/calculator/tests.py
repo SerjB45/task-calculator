@@ -1,15 +1,18 @@
+from io import BytesIO
 from io import StringIO
 
 from django.core.management import call_command
 from django.test import TestCase
+from openpyxl import load_workbook
 
-from .models import (
-    InfoByRate,
-    Methodology,
-    MyUser,
-    Task,
-    TaskDetail,
-    TypeStages,
+from methodologies.models import InfoByRate, Methodology
+from users.models import MyUser
+
+from .models import Task, TaskDetail, TypeStages
+from .services import (
+    create_task_detail,
+    delete_task_detail,
+    update_task_detail,
 )
 
 
@@ -179,6 +182,64 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.task.refresh_from_db()
         self.assertIsNone(self.task.assigned_to)
+
+    def test_excel_report_contains_stages_and_total_time(self):
+        self.detail.time_spent = 2.5
+        self.detail.save()
+        self.client.force_login(self.creator)
+
+        response = self.client.get(f'/task/{self.task.pk}/export/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.'
+            'spreadsheetml.sheet',
+        )
+        worksheet = load_workbook(
+            BytesIO(response.content),
+            read_only=True,
+        ).active
+        self.assertEqual(worksheet['A10'].value, 'Development')
+        self.assertEqual(worksheet['B10'].value, 'Implementation')
+        self.assertEqual(worksheet['C10'].value, 2.5)
+        self.assertEqual(worksheet['B11'].value, 'Итого')
+        self.assertEqual(worksheet['C11'].value, 2.5)
+
+    def test_detail_services_recompute_totals(self):
+        created = create_task_detail(
+            task=self.task,
+            actor=self.creator,
+            stage='Review',
+            description='Code review',
+            name_stage_task=self.stage,
+            estimated_time='1.50',
+            time_spent=2.5,
+        )
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.total_time, 2.5)
+
+        created.time_spent = 3
+        update_task_detail(created, self.creator)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.total_time, 3)
+
+        other_task = Task.objects.create(
+            title='Second task',
+            methodology=self.task.methodology,
+            created_by=self.creator,
+            updated_by=self.creator,
+        )
+        created.task = other_task
+        update_task_detail(created, self.creator)
+        self.task.refresh_from_db()
+        other_task.refresh_from_db()
+        self.assertEqual(self.task.total_time, 0)
+        self.assertEqual(other_task.total_time, 3)
+
+        delete_task_detail(created, self.creator)
+        other_task.refresh_from_db()
+        self.assertEqual(other_task.total_time, 0)
 
 
 class AdminUserCreationTests(TestCase):

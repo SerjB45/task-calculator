@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'shared/base.html' %}
 
 {% block title %}{% if item %}Изменить пункт{% else %}Добавить пункт{% endif %} — {{ specification.title }}{% endblock %}
 
@@ -12,7 +12,7 @@
 <section class="content-panel p-3 p-md-4">
     <form method="post">
         {% csrf_token %}
-        {% include '_form_fields.html' %}
+        {% include 'shared/_form_fields.html' %}
         <div class="d-flex flex-wrap gap-2 pt-2">
             <button type="submit" class="btn btn-primary">Сохранить пункт</button>
             <a href="{% url 'specification_detail' specification.pk %}"

@@ -3,7 +3,10 @@ from io import BytesIO
 from django.test import TestCase
 from docx import Document
 
-from calculator.models import Methodology, MyUser, Task, TaskDetail, TypeStages
+from methodologies.models import Methodology
+from users.models import MyUser
+
+from calculator.models import Task, TaskDetail, TypeStages
 
 from .models import Specification
 

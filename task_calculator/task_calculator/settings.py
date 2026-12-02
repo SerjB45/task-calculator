@@ -21,7 +21,10 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django_bootstrap5',
+    'common.apps.CommonConfig',
+    'users.apps.UsersConfig',
     'calculator.apps.CalculatorConfig',
+    'methodologies.apps.MethodologiesConfig',
     'specifications.apps.SpecificationsConfig',
 ]
 

@@ -3,7 +3,6 @@ from django.db.models import Q
 from django.forms import ModelForm
 
 from calculator.models import Task, TypeStages
-
 from .models import Specification, SpecificationItem
 
 
@@ -79,11 +78,3 @@ class TransferSpecificationForm(forms.Form):
                 'Для переноса нужна настроенная стадия разработки.',
             )
         return cleaned_data
-
-
-def synchronize_specification_item(item, user):
-    detail = item.task_detail
-    detail.stage = item.title
-    detail.description = item.description
-    detail.updated_by = user
-    detail.save()

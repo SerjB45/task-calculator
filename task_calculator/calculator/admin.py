@@ -1,13 +1,7 @@
 from django.contrib import admin
 
-from .models import (
-    InfoByRate,
-    Methodology,
-    MyUser,
-    Task,
-    TaskDetail,
-    TypeStages,
-)
+from .services import delete_task_detail, update_task_detail
+from .models import Task, TaskDetail, TypeStages
 
 
 class AuditAdmin(admin.ModelAdmin):
@@ -17,12 +11,18 @@ class AuditAdmin(admin.ModelAdmin):
         obj.updated_by = request.user
         if not change:
             obj.created_by = request.user
+        if isinstance(obj, TaskDetail):
+            update_task_detail(obj, request.user)
+            return
         super().save_model(request, obj, form, change)
 
+    def delete_model(self, request, obj):
+        if isinstance(obj, TaskDetail):
+            delete_task_detail(obj, request.user)
+            return
+        super().delete_model(request, obj)
 
-admin.site.register(InfoByRate, AuditAdmin)
-admin.site.register(Methodology, AuditAdmin)
+
 admin.site.register(Task, AuditAdmin)
 admin.site.register(TaskDetail, AuditAdmin)
 admin.site.register(TypeStages, AuditAdmin)
-admin.site.register(MyUser)

@@ -29,6 +29,12 @@ def get_specification(specification_id):
     ).get(pk=specification_id)
 
 
+def get_specification_for_task_creation(specification_id):
+    return Specification.objects.select_for_update().get(
+        pk=specification_id,
+    )
+
+
 def get_specification_item(item_id):
     return SpecificationItem.objects.select_related(
         'specification',

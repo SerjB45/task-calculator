@@ -2,12 +2,20 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
-from calculator.services import create_task_detail, update_task_detail
+from calculator.services import (
+    create_task_detail,
+    create_task_with_methodology,
+    update_task_detail,
+)
 
 from . import repositories
 
 
 class TransferredSpecificationError(Exception):
+    pass
+
+
+class SpecificationTaskAlreadyExistsError(Exception):
     pass
 
 
@@ -60,7 +68,45 @@ def delete_specification_item(item):
 
 
 @transaction.atomic
+def create_task_from_specification(
+    specification_id,
+    task,
+    development_stage,
+    actor,
+):
+    specification = repositories.get_specification_for_task_creation(
+        specification_id,
+    )
+    if specification.task_id or specification.transferred_at:
+        raise SpecificationTaskAlreadyExistsError
+
+    task = create_task_with_methodology(task, actor)
+    if specification.items.exists():
+        transfer_specification(
+            specification,
+            task,
+            development_stage,
+            actor,
+        )
+    else:
+        specification.task = task
+        specification.transferred_at = timezone.now()
+        specification.updated_by = actor
+        repositories.save_specification(specification)
+    return task
+
+
+@transaction.atomic
 def transfer_specification(specification, task, development_stage, actor):
+    if (
+        specification.task_id
+        and specification.task_id != task.pk
+    ) or (
+        specification.task_id is None
+        and specification.transferred_at is not None
+    ):
+        raise SpecificationTaskAlreadyExistsError
+
     items = repositories.list_items_for_transfer(specification)
     if not items:
         return False

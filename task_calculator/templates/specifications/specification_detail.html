@@ -11,6 +11,8 @@
             {% if specification.task %}
                 Задача: <a href="{% url 'task_details' specification.task.pk %}">{{ specification.task.title }}</a>
                 · Перенесена {{ specification.transferred_at|date:"d.m.Y H:i" }}
+            {% elif specification.transferred_at %}
+                Связанная задача была удалена; повторное создание запрещено
             {% else %}
                 Еще не перенесена в калькулятор
             {% endif %}
@@ -19,6 +21,10 @@
     <div class="action-buttons">
         <a href="{% url 'specification_export_docx' specification.pk %}"
            class="btn btn-outline-success">Скачать DOCX</a>
+        {% if not specification.task and not specification.transferred_at %}
+            <a href="{% url 'specification_create_task' specification.pk %}"
+               class="btn btn-success">Создать задачу</a>
+        {% endif %}
         <a href="{% url 'specification_edit' specification.pk %}"
            class="btn btn-outline-secondary">Изменить</a>
         {% if not specification.task %}
@@ -49,10 +55,13 @@
     <div class="action-buttons">
         <a href="{% url 'specification_item_create' specification.pk %}"
            class="btn btn-primary">Добавить пункт</a>
-        <a href="{% url 'specification_transfer' specification.pk %}"
-           class="btn btn-outline-primary">
-            {% if specification.task %}Синхронизировать с задачей{% else %}Перенести в калькулятор{% endif %}
-        </a>
+        {% if specification.task %}
+            <a href="{% url 'specification_transfer' specification.pk %}"
+               class="btn btn-outline-primary">Синхронизировать с задачей</a>
+        {% elif not specification.transferred_at %}
+            <a href="{% url 'specification_transfer' specification.pk %}"
+               class="btn btn-outline-primary">Перенести в существующую задачу</a>
+        {% endif %}
     </div>
 </div>
 

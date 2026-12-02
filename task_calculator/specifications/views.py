@@ -7,6 +7,7 @@ from django.shortcuts import redirect, render
 from calculator.permissions import can_edit_task
 
 from .forms import (
+    CreateTaskFromSpecificationForm,
     SpecificationForm,
     SpecificationItemForm,
     TransferSpecificationForm,
@@ -15,8 +16,10 @@ from . import repositories
 from .documents import build_specification_document
 from .models import Specification, SpecificationItem
 from .services import (
+    SpecificationTaskAlreadyExistsError,
     TransferredSpecificationError,
     can_manage_specification,
+    create_task_from_specification,
     delete_specification,
     delete_specification_item,
     get_manageable_specification,
@@ -69,6 +72,55 @@ def specification_detail(request, pk):
         request,
         'specifications/specification_detail.html',
         {'specification': specification},
+    )
+
+
+@login_required
+def specification_create_task(request, pk):
+    specification = _manageable_specification_or_404(request.user, pk)
+    if specification.task_id:
+        messages.info(request, 'Для этой спецификации задача уже создана.')
+        return redirect('task_details', pk=specification.task_id)
+    if specification.transferred_at:
+        messages.warning(
+            request,
+            'Для этой спецификации задача уже создавалась. '
+            'Повторное создание запрещено.',
+        )
+        return redirect('specification_detail', pk=specification.pk)
+
+    form = CreateTaskFromSpecificationForm(
+        request.POST or None,
+        initial={'title': specification.title},
+        specification=specification,
+    )
+    if request.method == 'POST' and form.is_valid():
+        task = form.save(commit=False)
+        try:
+            task = create_task_from_specification(
+                specification.pk,
+                task,
+                form.cleaned_data['development_stage'],
+                request.user,
+            )
+        except SpecificationTaskAlreadyExistsError:
+            specification.refresh_from_db()
+            messages.info(
+                request,
+                'Для этой спецификации задача уже создавалась.',
+            )
+            if specification.task_id:
+                return redirect('task_details', pk=specification.task_id)
+            return redirect('specification_detail', pk=specification.pk)
+        messages.success(
+            request,
+            'Задача создана из спецификации, ее пункты добавлены в этапы.',
+        )
+        return redirect('task_details', pk=task.pk)
+    return render(
+        request,
+        'specifications/create_task.html',
+        {'form': form, 'specification': specification},
     )
 
 
@@ -186,6 +238,13 @@ def specification_item_delete(request, pk):
 @login_required
 def specification_transfer(request, pk):
     specification = _manageable_specification_or_404(request.user, pk)
+    if specification.transferred_at and not specification.task_id:
+        messages.warning(
+            request,
+            'Для этой спецификации задача уже создавалась. '
+            'Повторное связывание запрещено.',
+        )
+        return redirect('specification_detail', pk=specification.pk)
     form = TransferSpecificationForm(
         request.POST or None,
         user=request.user,
@@ -193,12 +252,19 @@ def specification_transfer(request, pk):
     )
     if request.method == 'POST' and form.is_valid():
         task = form.cleaned_data['task']
-        transferred = transfer_specification(
-            specification,
-            task,
-            form.cleaned_data['development_stage'],
-            request.user,
-        )
+        try:
+            transferred = transfer_specification(
+                specification,
+                task,
+                form.cleaned_data['development_stage'],
+                request.user,
+            )
+        except SpecificationTaskAlreadyExistsError:
+            messages.warning(
+                request,
+                'Для этой спецификации уже связана другая задача.',
+            )
+            return redirect('specification_detail', pk=specification.pk)
         if not transferred:
             messages.error(
                 request,

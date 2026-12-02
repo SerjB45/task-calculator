@@ -15,6 +15,11 @@ urlpatterns = [
         name='specification_detail',
     ),
     path(
+        '<int:pk>/create-task/',
+        views.specification_create_task,
+        name='specification_create_task',
+    ),
+    path(
         '<int:pk>/edit/',
         views.specification_edit,
         name='specification_edit',

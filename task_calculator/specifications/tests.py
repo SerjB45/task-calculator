@@ -203,6 +203,94 @@ class SpecificationWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_creates_only_one_task_and_transfers_specification_items(self):
+        specification, item = self.create_specification_with_item()
+        response = self.client.get(
+            f'/specifications/{specification.pk}/create-task/'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Создать задачу')
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/create-task/',
+            {
+                'title': 'Customer portal implementation',
+                'customer': 'Example customer',
+                'methodology': self.methodology.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        created_task = Task.objects.get(
+            title='Customer portal implementation',
+        )
+        self.assertRedirects(
+            response,
+            f'/task/{created_task.pk}/',
+            fetch_redirect_response=False,
+        )
+        specification.refresh_from_db()
+        item.refresh_from_db()
+        self.assertEqual(specification.task, created_task)
+        self.assertEqual(specification.updated_by, self.user)
+        self.assertEqual(item.task_detail.task, created_task)
+        self.assertEqual(item.task_detail.stage, item.title)
+        self.assertEqual(item.task_detail.description, item.description)
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/create-task/',
+            {
+                'title': 'Duplicate task',
+                'customer': '',
+                'methodology': self.methodology.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        self.assertRedirects(
+            response,
+            f'/task/{created_task.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(
+            Task.objects.filter(
+                title__in=(
+                    'Customer portal implementation',
+                    'Duplicate task',
+                )
+            ).count(),
+            1,
+        )
+
+    def test_deleting_created_task_does_not_allow_a_second_task(self):
+        specification, _ = self.create_specification_with_item()
+        response = self.client.post(
+            f'/specifications/{specification.pk}/create-task/',
+            {
+                'title': 'First task',
+                'customer': '',
+                'methodology': self.methodology.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        task = Task.objects.get(title='First task')
+        task.delete()
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/create-task/',
+            {
+                'title': 'Second task',
+                'customer': '',
+                'methodology': self.methodology.pk,
+                'development_stage': self.development_stage.pk,
+            },
+        )
+        self.assertRedirects(
+            response,
+            f'/specifications/{specification.pk}/',
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(Task.objects.filter(title='Second task').exists())
+
     def test_specification_author_cannot_bypass_task_edit_permissions(self):
         other_user = MyUser.objects.create_user(
             username='task-owner',

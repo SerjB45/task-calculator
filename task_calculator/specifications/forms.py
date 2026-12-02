@@ -2,8 +2,23 @@ from django import forms
 from django.db.models import Q
 from django.forms import ModelForm
 
+from calculator.forms import TaskForm
 from calculator.models import Task, TypeStages
 from .models import Specification, SpecificationItem
+
+
+def _development_stages():
+    stages = TypeStages.objects.order_by('numb')
+    return stages.filter(
+        pk__in=[
+            stage.pk
+            for stage in stages
+            if any(
+                marker in stage.name_stage.casefold()
+                for marker in ('разработ', 'development', 'develop')
+            )
+        ]
+    )
 
 
 class SpecificationForm(ModelForm):
@@ -16,6 +31,29 @@ class SpecificationItemForm(ModelForm):
     class Meta:
         model = SpecificationItem
         fields = ('title', 'description', 'position')
+
+
+class CreateTaskFromSpecificationForm(TaskForm):
+    development_stage = forms.ModelChoiceField(
+        queryset=TypeStages.objects.none(),
+        required=False,
+        label='Стадия разработки для пунктов спецификации',
+    )
+
+    def __init__(self, *args, specification, **kwargs):
+        super().__init__(*args, **kwargs)
+        stages = _development_stages()
+        self.fields['development_stage'].queryset = stages
+        if specification.items.exists():
+            self.fields['development_stage'].required = True
+            if not stages.exists():
+                self.fields['development_stage'].help_text = (
+                    'Сначала добавьте стадию разработки в справочник стадий.'
+                )
+        else:
+            self.fields['development_stage'].help_text = (
+                'Не требуется, если в спецификации пока нет пунктов.'
+            )
 
 
 class TransferSpecificationForm(forms.Form):
@@ -38,16 +76,7 @@ class TransferSpecificationForm(forms.Form):
         if specification.task_id:
             tasks = tasks.filter(pk=specification.task_id)
         self.fields['task'].queryset = tasks
-        development_stages = TypeStages.objects.order_by('numb')
-        self.fields['development_stage'].queryset = (
-            development_stages.filter(
-                pk__in=[
-                    stage.pk
-                    for stage in development_stages
-                    if 'разработ' in stage.name_stage.casefold()
-                ]
-            )
-        )
+        self.fields['development_stage'].queryset = _development_stages()
         self.fields['task'].initial = specification.task_id
         if specification.task_id:
             previous_detail = specification.items.filter(

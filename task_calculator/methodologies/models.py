@@ -96,6 +96,8 @@ class InfoByRate(AuditedModel):
 
     class Meta:
         db_table = 'calculator_infobyrate'
+        verbose_name = 'Информация по оценке'
+        verbose_name_plural = 'Информация по оценкам'
 
     def __str__(self):
         return f'{self.stage}: {self.rate}'

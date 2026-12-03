@@ -77,10 +77,9 @@ class Task(AuditedModel):
     )
 
     class Meta:
-        db_table = 'calculator_task'
         verbose_name = 'Задача'
         verbose_name_plural = 'Задачи'
-    
+
     def __str__(self):
         return self.title
 

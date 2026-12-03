@@ -75,12 +75,3 @@ def list_items_for_transfer(specification):
 
 def has_task_detail(item):
     return item.task_detail_id is not None
-
-
-def list_items_for_transfer(specification):
-    return list(
-        specification.items.select_related('task_detail').order_by(
-            'position',
-            'pk',
-        )
-    )

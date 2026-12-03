@@ -70,14 +70,17 @@ def build_task_workload_report(task, details):
     ):
         write_text(row_number, 1, detail.name_stage_task)
         write_text(row_number, 2, detail.stage)
-        hours = Decimal(str(detail.estimated_time))
-        total_time += hours
-        time_cell = worksheet.cell(
-            row=row_number,
-            column=3,
-            value=float(hours),
-        )
-        time_cell.number_format = '0.00'
+        if detail.estimated_time is None:
+            write_text(row_number, 3, '—')
+        else:
+            hours = Decimal(detail.estimated_time)
+            total_time += hours
+            time_cell = worksheet.cell(
+                row=row_number,
+                column=3,
+                value=float(hours),
+            )
+            time_cell.number_format = '0.00'
         for column in range(1, 4):
             worksheet.cell(
                 row=row_number,

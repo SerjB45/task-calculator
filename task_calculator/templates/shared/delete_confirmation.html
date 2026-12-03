@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="page-heading">
-    <h1>Удалить объект?</h1>
+    <h1>Удалить «{{ object }}»?</h1>
     <p class="page-subtitle mb-0">Это действие нельзя отменить.</p>
 </div>
 
@@ -13,7 +13,7 @@
     <form method="post">
         {% csrf_token %}
         <div class="d-flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-danger">Да, удалить</button>
+            <button type="submit" class="btn btn-danger">Удалить</button>
             <button type="button" class="btn btn-outline-secondary" onclick="history.back()">Отмена</button>
         </div>
     </form>

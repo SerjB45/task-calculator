@@ -10,7 +10,11 @@ from .views import (
 
 urlpatterns = [
     path('', info_by_rate, name='info_by_rate'),
-    path('create/', InfoByRateCreateView.as_view(), name='create_info_by_rate'),
+    path(
+        'create/',
+        InfoByRateCreateView.as_view(),
+        name='create_info_by_rate',
+    ),
     path(
         'delete/<int:pk>/',
         InfoByRateDeleteView.as_view(),

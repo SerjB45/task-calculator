@@ -87,7 +87,10 @@ class TaskTrackingWorkflowTests(TestCase):
         self.assertEqual(self.task.status, Task.Status.IN_PROGRESS)
         self.assertIsNone(self.task.completed_at)
         self.assertEqual(self.task.started_at, started_at)
-        self.assertEqual(TaskStatusHistory.objects.filter(task=self.task).count(), 3)
+        self.assertEqual(
+            TaskStatusHistory.objects.filter(task=self.task).count(),
+            3,
+        )
 
     def test_assigned_subtask_performer_can_log_time(self):
         self.client.force_login(self.performer)
@@ -318,7 +321,9 @@ class TaskTrackingWorkflowTests(TestCase):
         self.assertEqual(self.detail.time_spent, 0)
         self.assertEqual(self.task.total_time, 0)
 
-    def test_previous_entry_author_can_review_and_correct_after_reassignment(self):
+    def test_previous_entry_author_can_review_and_correct_after_reassignment(
+        self,
+    ):
         self.client.force_login(self.performer)
         self.client.post(
             f'/tracking/detail/{self.detail.pk}/time/',

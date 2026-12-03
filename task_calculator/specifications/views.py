@@ -167,7 +167,7 @@ def specification_delete(request, pk):
         return redirect('specification_list')
     return render(
         request,
-        'specifications/delete_confirmation.html',
+        'shared/delete_confirmation.html',
         {'object': specification},
     )
 
@@ -238,7 +238,7 @@ def specification_item_delete(request, pk):
         return redirect('specification_detail', pk=specification.pk)
     return render(
         request,
-        'specifications/delete_confirmation.html',
+        'shared/delete_confirmation.html',
         {'object': item},
     )
 

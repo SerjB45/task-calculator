@@ -33,8 +33,10 @@ Compose v2. Backend запускается в контейнере Python 3.12 �
    docker compose logs -f web
    ```
 
-   При запуске backend ожидает готовности PostgreSQL, применяет миграции и
-   запускается через Gunicorn. Приложение доступно по
+   При запуске backend ожидает готовности PostgreSQL, применяет миграции,
+   собирает статические файлы командой `collectstatic` и запускается через
+   Gunicorn. Статику при `DEBUG=False` обслуживает WhiteNoise, в том числе
+   CSS и JavaScript Django Admin. Приложение доступно по
    <http://127.0.0.1:8000/>. Если порт занят, задайте другой `APP_PORT` в
    `.env` и пересоздайте сервисы командой `docker compose up -d`.
 
@@ -80,7 +82,14 @@ docker compose up -d db
 ```
 
 В этом режиме Django подключается к опубликованному порту PostgreSQL на хосте
-с `DB_HOST` и `DB_PORT` из `.env`. Откройте <http://127.0.0.1:8000/>.
+с `DB_HOST` и `DB_PORT` из `.env`. Если используется `DJANGO_DEBUG=False`,
+перед запуском соберите статику:
+
+```powershell
+.\venv\Scripts\python.exe .\task_calculator\manage.py collectstatic --noinput
+```
+
+Откройте <http://127.0.0.1:8000/>.
 
 ## Подключение через DBeaver или другую программу
 

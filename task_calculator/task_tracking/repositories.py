@@ -1,5 +1,3 @@
-from django.db.models import Prefetch
-
 from .models import TaskDetailStatusHistory, TaskStatusHistory, TimeEntry
 
 
@@ -9,7 +7,14 @@ def get_task_for_status_change(task_id):
     return Task.objects.select_for_update().get(pk=task_id)
 
 
-def create_status_history(*, task, previous_status, new_status, actor, comment):
+def create_status_history(
+    *,
+    task,
+    previous_status,
+    new_status,
+    actor,
+    comment,
+):
     return TaskStatusHistory.objects.create(
         task=task,
         previous_status=previous_status,
@@ -101,15 +106,3 @@ def get_task_detail_status_history_count(task_id):
     return TaskDetailStatusHistory.objects.filter(
         task_detail__task_id=task_id,
     ).count()
-
-
-def prefetch_time_entries(details):
-    """Добавляет prefetch time_entries к querysourсe деталей задачи."""
-    if not details:
-        return details
-    time_entries = TimeEntry.objects.select_related(
-        'logged_by',
-    ).order_by('-logged_at', '-pk')
-    return details.prefetch_related(
-        Prefetch('time_entries', queryset=time_entries),
-    )

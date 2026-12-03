@@ -2,7 +2,7 @@ from django.contrib import admin
 
 
 class AuditAdminMixin(admin.ModelAdmin):
-    """Базовый миксин для автоматической установки audit-полей при сохранении."""
+    """Автоматически задаёт audit-поля при сохранении объекта."""
 
     readonly_fields = ('created_at', 'updated_at', 'created_by', 'updated_by')
 

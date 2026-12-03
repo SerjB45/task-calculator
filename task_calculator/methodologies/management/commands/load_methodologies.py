@@ -85,7 +85,9 @@ def load_catalog():
         ),
     )
     if not methodologies or not stages or not estimates:
-        raise CommandError('Methodology and stage CSV files must not be empty.')
+        raise CommandError(
+            'Methodology and stage CSV files must not be empty.',
+        )
 
     methods_by_code = {}
     required_codes = {'classic', 'ai', 'pert', 'free'}
@@ -294,7 +296,9 @@ class Command(BaseCommand):
             ).first()
             if (
                 old_default
-                and not Methodology.objects.filter(name=classic['name']).exists()
+                and not Methodology.objects.filter(
+                    name=classic['name'],
+                ).exists()
             ):
                 old_default.name = classic['name']
                 old_default.description = classic['description']

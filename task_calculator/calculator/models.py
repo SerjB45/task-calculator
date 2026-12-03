@@ -21,6 +21,8 @@ class TypeStages(AuditedModel):
     class Meta:
         db_table = 'calculator_typestages'
         ordering = ('numb',)
+        verbose_name = 'Стадия'
+        verbose_name_plural = 'Стадии'
 
     def __str__(self):
         return self.name_stage
@@ -74,6 +76,10 @@ class Task(AuditedModel):
         null=True,
     )
 
+    class Meta:
+        verbose_name = 'Задача'
+        verbose_name_plural = 'Задачи'
+
     def __str__(self):
         return self.title
 
@@ -126,6 +132,8 @@ class TaskDetail(AuditedModel):
 
     class Meta:
         db_table = 'calculator_taskdetail'
+        verbose_name = 'Детализация задачи'
+        verbose_name_plural = 'Детализация задач'
 
     def __str__(self):
         return f'{self.stage}: {self.time_spent}'

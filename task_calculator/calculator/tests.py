@@ -122,7 +122,10 @@ class TaskDetailOrderingTests(TestCase):
         response = self.client.get(f'/task/{task.pk}/')
         self.assertContains(response, '<th scope="col">№</th>', html=True)
         self.assertEqual(
-            [detail.task_order.number for detail in response.context['details']],
+            [
+                detail.task_order.number
+                for detail in response.context['details']
+            ],
             [1, 2, 3, 4, 5, 6],
         )
 
@@ -331,7 +334,9 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertContains(response, 'Private implementation details')
         self.assertContains(response, 'Изменить этап')
 
-    def test_task_list_can_search_and_filter_customer_assignee_and_status(self):
+    def test_task_list_can_search_and_filter_customer_assignee_and_status(
+        self,
+    ):
         self.task.customer = 'Northwind'
         self.task.assigned_to = self.assignee
         self.task.status = Task.Status.IN_PROGRESS
@@ -418,7 +423,7 @@ class TaskAssignmentPermissionTests(TestCase):
             created_by=self.creator,
             updated_by=self.creator,
         )
-        rule = InfoByRate.objects.create(
+        InfoByRate.objects.create(
             methodology=self.task.methodology,
             stage=self.detail.stage,
             rate='10% of B',
@@ -623,7 +628,16 @@ class TaskAssignmentPermissionTests(TestCase):
 
     def test_excel_report_contains_stages_and_total_time(self):
         self.detail.time_spent = 2.5
+        self.detail.estimated_time = Decimal('1.75')
         self.detail.save()
+        create_task_detail(
+            task=self.task,
+            actor=self.creator,
+            stage='Review',
+            name_stage_task=self.stage,
+            estimated_time=None,
+            time_spent=4,
+        )
         self.client.force_login(self.creator)
 
         response = self.client.get(f'/task/{self.task.pk}/export/')
@@ -638,11 +652,15 @@ class TaskAssignmentPermissionTests(TestCase):
             BytesIO(response.content),
             read_only=True,
         ).active
-        self.assertEqual(worksheet['A10'].value, 'Development')
-        self.assertEqual(worksheet['B10'].value, 'Implementation')
-        self.assertEqual(worksheet['C10'].value, 2.5)
-        self.assertEqual(worksheet['B11'].value, 'Итого')
-        self.assertEqual(worksheet['C11'].value, 2.5)
+        stage_estimates = {
+            worksheet.cell(row=row_number, column=2).value:
+            worksheet.cell(row=row_number, column=3).value
+            for row_number in (10, 11)
+        }
+        self.assertEqual(stage_estimates['Implementation'], 1.75)
+        self.assertEqual(stage_estimates['Review'], '—')
+        self.assertEqual(worksheet['B12'].value, 'Итого')
+        self.assertEqual(worksheet['C12'].value, 1.75)
 
     def test_detail_services_recompute_totals(self):
         created = create_task_detail(
@@ -753,11 +771,15 @@ class AdminUserCreationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context['form'].errors.get('password2'))
-        self.assertFalse(MyUser.objects.filter(username='invalid-user').exists())
+        self.assertFalse(
+            MyUser.objects.filter(username='invalid-user').exists(),
+        )
 
 
 class LoadMethodologiesCommandTests(TestCase):
-    def test_command_loads_methodologies_stages_and_estimates_idempotently(self):
+    def test_command_loads_methodologies_stages_and_estimates_idempotently(
+        self,
+    ):
         output = StringIO()
         call_command('load_methodologies', stdout=output)
 

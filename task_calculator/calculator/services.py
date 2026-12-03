@@ -247,7 +247,7 @@ def get_task_detail_by_id(detail_id):
 
 
 def get_task_status_history_count(task_id):
-    """Возвращает общее количество записей истории статусов задачи и подэтапов."""
+    """Возвращает число записей истории задачи и её этапов."""
     from task_tracking import repositories as tracking_repos
 
     task = repositories.get_task_for_editing(task_id)
@@ -335,7 +335,7 @@ def update_task_with_status_change(task, new_status, actor, comment=''):
 
 
 def update_task_detail_with_status_change(detail, new_status, actor):
-    """Обновляет подэтап и при изменении статуса вызывает change_task_detail_status."""
+    """Обновляет этап и при необходимости фиксирует смену статуса."""
     from task_tracking.services import change_task_detail_status
 
     original_status = detail.status

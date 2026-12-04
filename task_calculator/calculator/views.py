@@ -5,7 +5,7 @@ from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
-from ..forms import (
+from .forms import (
     TaskAssignmentForm,
     TaskDetailForm,
     TaskDetailFilterForm,
@@ -14,11 +14,11 @@ from ..forms import (
     TaskForm,
     TaskListFilterForm,
 )
-from .. import repositories
-from ..models import Task, TaskDetail
-from ..permissions import can_edit_task
-from ..reports import build_task_workload_report
-from ..services import (
+from . import repositories
+from .models import Task, TaskDetail
+from .permissions import can_edit_task
+from .reports import build_task_workload_report
+from .services import (
     assign_task as assign_task_service,
     claim_task as claim_task_service,
     calculate_stage_estimate,

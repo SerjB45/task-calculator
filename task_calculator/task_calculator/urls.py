@@ -26,5 +26,5 @@ urlpatterns = [
     path('info-by-rate/', include('methodologies.urls')),
     path('tracking/', include('task_tracking.urls')),
     path('specifications/', include('specifications.urls')),
-    path('', include('calculator.api.urls')),
+    path('', include('calculator.urls')),
 ]

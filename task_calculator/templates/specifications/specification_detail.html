@@ -2,6 +2,48 @@
 
 {% block title %}{{ specification.title }} — Спецификация{% endblock %}
 
+{% block head %}
+    <style>
+        .specification-section-actions {
+            flex-wrap: nowrap;
+        }
+
+        .specification-section-actions .btn {
+            flex: 0 0 6.5rem;
+            width: 6.5rem;
+            text-align: center;
+        }
+
+         /* ==== Ширины столбцов ==== */
+        .spec-items-table,
+        .spec-sections-table {
+            table-layout: fixed;
+        }
+
+        /* чтобы длинные слова не вылезали за пределы ячейки */
+        .spec-items-table th,
+        .spec-items-table td,
+        .spec-sections-table th,
+        .spec-sections-table td {
+            overflow-wrap: break-word;
+        }
+
+        /* Таблица «Требования на разработку» */
+        .spec-items-col-number      { width: 3.5rem; }
+        .spec-items-col-title       { width: 16%; }    /* «Пункт» — уже */
+        .spec-items-col-description { width: auto; }   /* «Описание» — забирает остаток */
+        .spec-items-col-plan        { width: 6rem; }
+        .spec-items-col-state       { width: 9rem; }
+        .spec-items-col-actions     { width: 12.5rem; }
+
+        /* Таблица «Дополнительные разделы» */
+        .spec-sections-col-number   { width: 3.5rem; }
+        .spec-sections-col-title    { width: 18%; }    /* «Раздел» — уже */
+        .spec-sections-col-content  { width: auto; }   /* «Содержимое» — шире */
+        .spec-sections-col-actions  { width: 15rem; }
+    </style>
+{% endblock %}
+
 {% block content %}
 <div class="page-heading d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
     <div>
@@ -49,7 +91,7 @@
 
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
     <div>
-        <h2 class="h4 mb-1">Пункты спецификации</h2>
+        <h2 class="h4 mb-1">Требования на разработку. Постановка задачи.</h2>
         <p class="text-muted mb-0">Каждый пункт станет отдельным подэтапом разработки.</p>
     </div>
     <div class="action-buttons">
@@ -67,7 +109,15 @@
 
 <section class="content-panel">
     <div class="table-responsive">
-        <table class="table table-hover">
+        <table class="table table-hoverspec-items-table">
+            <colgroup>
+                <col class="spec-items-col-number">
+                <col class="spec-items-col-title">
+                <col class="spec-items-col-description">
+                <col class="spec-items-col-plan">
+                <col class="spec-items-col-state">
+                <col class="spec-items-col-actions">
+            </colgroup>
             <thead>
                 <tr>
                     <th scope="col">№</th>
@@ -126,4 +176,68 @@
         Изменения названий и описаний пунктов синхронизируются с перенесенными подэтапами.
     </div>
 {% endif %}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+    <div>
+        <h2 class="h4 mb-1">Дополнительные разделы документа</h2>
+        <p class="text-muted mb-0">
+            Дополнительное содержимое документа не переносится в оценку задачи.
+        </p>
+    </div>
+    <a href="{% url 'specification_section_create' specification.pk %}"
+       class="btn btn-outline-primary">Добавить раздел</a>
+</div>
+
+<section class="content-panel mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover spec-sections-table">
+            <colgroup>
+                <col class="spec-sections-col-number">
+                <col class="spec-sections-col-title">
+                <col class="spec-sections-col-content">
+                <col class="spec-sections-col-actions">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th scope="col">№</th>
+                    <th scope="col">Раздел</th>
+                    <th scope="col">Содержимое</th>
+                    <th scope="col">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for section in specification.sections.all %}
+                    <tr>
+                        <td>{{ section.position }}</td>
+                        <td class="fw-semibold">{{ section.title }}</td>
+                        <td>
+                            {% if section.content %}
+                                {{ section.content|linebreaksbr }}
+                            {% else %}
+                                <span class="text-muted">Содержимое не заполнено.</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="action-buttons specification-section-actions">
+                                <a href="{% url 'specification_section_edit' section.pk %}"
+                                   class="btn btn-outline-secondary btn-sm">Изменить</a>
+                                {% if section.section_type != 'tech_stack' %}
+                                    <a href="{% url 'specification_section_delete' section.pk %}"
+                                       class="btn btn-outline-danger btn-sm">Удалить</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" class="py-5 text-center text-muted">
+                            Разделы документа не настроены.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
 {% endblock %}

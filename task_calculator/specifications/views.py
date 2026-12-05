@@ -11,20 +11,24 @@ from .forms import (
     SpecificationForm,
     SpecificationItemForm,
     SpecificationListFilterForm,
+    SpecificationSectionForm,
     TransferSpecificationForm,
 )
 from . import repositories
 from .documents import build_specification_document
-from .models import Specification, SpecificationItem
+from .models import Specification, SpecificationItem, SpecificationSection
 from .services import (
+    RequiredSpecificationSectionError,
     SpecificationTaskAlreadyExistsError,
     can_manage_specification,
     create_task_from_specification,
     delete_specification,
     delete_specification_item,
+    delete_specification_section,
     get_manageable_specification,
     save_specification,
     save_specification_item,
+    save_specification_section,
     transfer_specification,
 )
 
@@ -240,6 +244,89 @@ def specification_item_delete(request, pk):
         request,
         'shared/delete_confirmation.html',
         {'object': item},
+    )
+
+
+@login_required
+def specification_section_create(request, pk):
+    specification = _manageable_specification_or_404(request.user, pk)
+    form = SpecificationSectionForm(
+        request.POST or None,
+        initial={
+            'title': '',
+            'position': repositories.next_section_position(specification),
+        },
+    )
+    if request.method == 'POST' and form.is_valid():
+        section = form.save(commit=False)
+        section.specification = specification
+        section.section_type = SpecificationSection.SectionType.CUSTOM
+        save_specification_section(section, request.user, is_new=True)
+        messages.success(request, 'Раздел добавлен.')
+        return redirect('specification_detail', pk=specification.pk)
+    return render(
+        request,
+        'specifications/section_form.html',
+        {'form': form, 'specification': specification},
+    )
+
+
+@login_required
+def specification_section_edit(request, pk):
+    try:
+        section = repositories.get_specification_section(pk)
+    except SpecificationSection.DoesNotExist as error:
+        raise Http404 from error
+    specification = section.specification
+    if not can_manage_specification(request.user, specification):
+        raise PermissionDenied
+    form = SpecificationSectionForm(
+        request.POST or None,
+        instance=section,
+    )
+    if request.method == 'POST' and form.is_valid():
+        section = form.save(commit=False)
+        save_specification_section(section, request.user)
+        messages.success(request, 'Раздел обновлен.')
+        return redirect('specification_detail', pk=specification.pk)
+    return render(
+        request,
+        'specifications/section_form.html',
+        {
+            'form': form,
+            'section': section,
+            'specification': specification,
+        },
+    )
+
+
+@login_required
+def specification_section_delete(request, pk):
+    try:
+        section = repositories.get_specification_section(pk)
+    except SpecificationSection.DoesNotExist as error:
+        raise Http404 from error
+    specification = section.specification
+    if not can_manage_specification(request.user, specification):
+        raise PermissionDenied
+    if section.section_type == SpecificationSection.SectionType.TECH_STACK:
+        messages.error(request, 'Раздел «Технологический стек» обязателен.')
+        return redirect('specification_detail', pk=specification.pk)
+    if request.method == 'POST':
+        try:
+            delete_specification_section(section)
+        except RequiredSpecificationSectionError:
+            messages.error(
+                request,
+                'Раздел «Технологический стек» обязателен.',
+            )
+            return redirect('specification_detail', pk=specification.pk)
+        messages.success(request, 'Раздел удален.')
+        return redirect('specification_detail', pk=specification.pk)
+    return render(
+        request,
+        'shared/delete_confirmation.html',
+        {'object': section},
     )
 
 

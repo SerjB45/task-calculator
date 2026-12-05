@@ -13,7 +13,7 @@ from calculator.models import (
     TypeStages,
 )
 
-from .models import Specification
+from .models import Specification, SpecificationSection
 
 
 class SpecificationWorkflowTests(TestCase):
@@ -242,6 +242,29 @@ class SpecificationWorkflowTests(TestCase):
 
     def test_exports_complete_docx_specification_with_estimate(self):
         specification, item = self.create_specification_with_item()
+        technology_stack = specification.sections.get(
+            section_type=SpecificationSection.SectionType.TECH_STACK,
+        )
+        self.assertEqual(technology_stack.title, 'Технологический стек')
+        self.assertEqual(technology_stack.position, 1)
+
+        response = self.client.post(
+            f'/specifications/{specification.pk}/sections/add/',
+            {
+                'title': 'Security considerations',
+                'content': 'Use single sign-on and role-based access.',
+                'position': 2,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        custom_section = specification.sections.get(
+            title='Security considerations',
+        )
+        self.assertEqual(
+            custom_section.content,
+            'Use single sign-on and role-based access.',
+        )
+
         detail = TaskDetail.objects.create(
             task=self.task,
             stage=item.title,
@@ -271,12 +294,44 @@ class SpecificationWorkflowTests(TestCase):
         self.assertIn('Customer portal', text)
         self.assertIn('Add customer search', text)
         self.assertIn('Search customers by name and identifier.', text)
+        self.assertIn('3. Технологический стек', text)
+        self.assertIn('4. Security considerations', text)
+        self.assertIn('Use single sign-on and role-based access.', text)
+        self.assertIn('5. Оценка трудозатрат', text)
+        self.assertIn('6. Согласование', text)
         self.assertIn('4.50', '\n'.join(
             cell.text
             for table in document.tables
             for row in table.rows
             for cell in row.cells
         ))
+
+    def test_technology_stack_section_is_required_and_title_is_fixed(self):
+        specification, _ = self.create_specification_with_item()
+        section = specification.sections.get(
+            section_type=SpecificationSection.SectionType.TECH_STACK,
+        )
+
+        response = self.client.post(
+            f'/specifications/sections/{section.pk}/edit/',
+            {
+                'title': 'Custom title',
+                'content': 'Python, Django, PostgreSQL',
+                'position': 1,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        section.refresh_from_db()
+        self.assertEqual(section.title, 'Технологический стек')
+        self.assertEqual(section.content, 'Python, Django, PostgreSQL')
+
+        response = self.client.post(
+            f'/specifications/sections/{section.pk}/delete/',
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            specification.sections.filter(pk=section.pk).exists(),
+        )
 
     def test_user_cannot_access_another_users_specification(self):
         other_user = MyUser.objects.create_user(

@@ -10,6 +10,7 @@ from calculator.services import (
 from calculator.models import TaskDetailOrder
 
 from . import repositories
+from .models import SpecificationSection
 
 
 class TransferredSpecificationError(Exception):
@@ -17,6 +18,10 @@ class TransferredSpecificationError(Exception):
 
 
 class SpecificationTaskAlreadyExistsError(Exception):
+    pass
+
+
+class RequiredSpecificationSectionError(Exception):
     pass
 
 
@@ -41,6 +46,21 @@ def save_specification(specification, actor, *, is_new=False):
         specification.created_by = actor
     specification.updated_by = actor
     specification.save()
+
+
+@transaction.atomic
+def save_specification_section(section, actor, *, is_new=False):
+    if is_new:
+        section.created_by = actor
+    section.updated_by = actor
+    section.save()
+    return section
+
+
+def delete_specification_section(section):
+    if section.section_type == SpecificationSection.SectionType.TECH_STACK:
+        raise RequiredSpecificationSectionError
+    section.delete()
 
 
 @transaction.atomic

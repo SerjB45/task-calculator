@@ -1,6 +1,6 @@
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Max, Prefetch
 
-from .models import Specification, SpecificationItem
+from .models import Specification, SpecificationItem, SpecificationSection
 
 
 def list_specifications(*, user, filters=None):
@@ -43,6 +43,8 @@ def get_specification(specification_id):
                 'task_detail__name_stage_task',
             ),
         )
+    ).prefetch_related(
+        'sections',
     ).get(pk=specification_id)
 
 
@@ -58,6 +60,21 @@ def get_specification_item(item_id):
         'task_detail',
         'task_detail__task',
     ).get(pk=item_id)
+
+
+def get_specification_section(section_id):
+    return SpecificationSection.objects.select_related(
+        'specification',
+    ).get(pk=section_id)
+
+
+def next_section_position(specification):
+    return (
+        specification.sections.aggregate(max_position=Max('position'))[
+            'max_position'
+        ]
+        or 0
+    ) + 1
 
 
 def has_transferred_items(specification):

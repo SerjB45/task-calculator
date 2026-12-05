@@ -85,7 +85,19 @@ def build_specification_document(specification):
             style='Intense Quote',
         )
 
-    document.add_heading('3. Оценка трудозатрат', level=1)
+    next_section_number = 3
+    for section_content in specification.sections.all():
+        document.add_heading(
+            f'{next_section_number}. {section_content.title}',
+            level=1,
+        )
+        document.add_paragraph(section_content.content or 'Не указано.')
+        next_section_number += 1
+
+    document.add_heading(
+        f'{next_section_number}. Оценка трудозатрат',
+        level=1,
+    )
     if specification.task_id:
         transferred_items = [
             item for item in items if item.task_detail_id is not None
@@ -117,7 +129,11 @@ def build_specification_document(specification):
             'Оценка будет заполнена после переноса пунктов в калькулятор.'
         )
 
-    document.add_heading('4. Согласование', level=1)
+    next_section_number += 1
+    document.add_heading(
+        f'{next_section_number}. Согласование',
+        level=1,
+    )
     approvals = document.add_table(rows=2, cols=2)
     approvals.style = 'Table Grid'
     approvals.cell(0, 0).text = 'Роль'

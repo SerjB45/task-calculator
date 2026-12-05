@@ -54,4 +54,19 @@ urlpatterns = [
         views.specification_item_delete,
         name='specification_item_delete',
     ),
+    path(
+        '<int:pk>/sections/add/',
+        views.specification_section_create,
+        name='specification_section_create',
+    ),
+    path(
+        'sections/<int:pk>/edit/',
+        views.specification_section_edit,
+        name='specification_section_edit',
+    ),
+    path(
+        'sections/<int:pk>/delete/',
+        views.specification_section_delete,
+        name='specification_section_delete',
+    ),
 ]

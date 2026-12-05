@@ -1,0 +1,24 @@
+{% extends 'shared/base.html' %}
+
+{% block title %}{% if section %}Изменить раздел{% else %}Новый раздел{% endif %} — {{ specification.title }}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <a href="{% url 'specification_detail' specification.pk %}"
+       class="small text-decoration-none">&larr; К спецификации</a>
+    <h1 class="mt-2">{% if section %}Изменить раздел{% else %}Новый раздел документа{% endif %}</h1>
+    <p class="page-subtitle mb-0">{{ specification.title }}</p>
+</div>
+
+<section class="content-panel p-3 p-md-4">
+    <form method="post">
+        {% csrf_token %}
+        {% include 'shared/_form_fields.html' %}
+        <div class="d-flex flex-wrap gap-2 pt-2">
+            <button type="submit" class="btn btn-primary">Сохранить раздел</button>
+            <a href="{% url 'specification_detail' specification.pk %}"
+               class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

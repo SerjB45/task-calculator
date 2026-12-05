@@ -5,7 +5,7 @@ from django.forms import ModelForm
 from calculator.forms import TaskForm
 from calculator.models import Task, TypeStages
 from users.models import MyUser
-from .models import Specification, SpecificationItem
+from .models import Specification, SpecificationItem, SpecificationSection
 
 
 def _development_stages():
@@ -32,6 +32,24 @@ class SpecificationItemForm(ModelForm):
     class Meta:
         model = SpecificationItem
         fields = ('title', 'description', 'position')
+
+
+class SpecificationSectionForm(ModelForm):
+    class Meta:
+        model = SpecificationSection
+        fields = ('title', 'content', 'position')
+        labels = {
+            'content': 'Содержимое',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if (
+            self.instance.pk
+            and self.instance.section_type
+            == SpecificationSection.SectionType.TECH_STACK
+        ):
+            self.fields['title'].disabled = True
 
 
 class SpecificationListFilterForm(forms.Form):

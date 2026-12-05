@@ -68,3 +68,49 @@ class SpecificationItem(AuditedModel):
 
     def __str__(self):
         return self.title
+
+
+class SpecificationSection(AuditedModel):
+    class SectionType(models.TextChoices):
+        TECH_STACK = 'tech_stack', 'Технологический стек'
+        CUSTOM = 'custom', 'Пользовательский раздел'
+
+    specification = models.ForeignKey(
+        Specification,
+        on_delete=models.CASCADE,
+        related_name='sections',
+        verbose_name='Спецификация',
+    )
+    section_type = models.CharField(
+        max_length=20,
+        choices=SectionType.choices,
+        default=SectionType.CUSTOM,
+        verbose_name='Тип раздела',
+    )
+    title = models.CharField(
+        max_length=255,
+        verbose_name='Заголовок раздела',
+    )
+    content = models.TextField(
+        blank=True,
+        verbose_name='Содержимое раздела',
+    )
+    position = models.PositiveIntegerField(
+        default=1,
+        verbose_name='Порядок',
+    )
+
+    class Meta:
+        ordering = ('position', 'id')
+        constraints = [
+            models.UniqueConstraint(
+                fields=('specification', 'section_type'),
+                condition=models.Q(section_type='tech_stack'),
+                name='unique_specification_tech_stack_section',
+            ),
+        ]
+        verbose_name = 'Раздел спецификации'
+        verbose_name_plural = 'Разделы спецификации'
+
+    def __str__(self):
+        return self.title

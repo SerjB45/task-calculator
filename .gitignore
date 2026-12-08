@@ -5,3 +5,5 @@ testingfunc.py
 *db.sqlite3
 __pycache__
 data/
+.pytest_cache/
+example/

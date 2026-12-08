@@ -7,4 +7,4 @@ class SpecificationsConfig(AppConfig):
     verbose_name = 'Спецификации'
 
     def ready(self):
-        import specifications.signals
+        import specifications.signals  # noqa: F401

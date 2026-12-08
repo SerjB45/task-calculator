@@ -1,14 +1,26 @@
 volumes:
   pg_data:
-  static:
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    env_file: .env
+    environment:
+      POSTGRES_DB: ${DB_NAME:-taskcalculator}
+      POSTGRES_USER: ${DB_USER:-taskcalculator}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     
   web:
     build:
@@ -17,16 +29,27 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    volumes:
-      - static:/static
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 9000), timeout=2).close()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
   gateway:
     build: ./nginx/
-    env_file: .env
     ports:
-      - 9000:80
-    volumes:
-      - static:/staticfiles
+      - "127.0.0.1:${APP_PORT:-8000}:80"
     depends_on:
-      - web
+      web:
+        condition: service_healthy

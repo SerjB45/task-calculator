@@ -16,14 +16,7 @@ DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in {
     'on',
 }
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.environ.get(
-        'DJANGO_ALLOWED_HOSTS',
-        '127.0.0.1,localhost',
-    ).split(',')
-    if host.strip()
-]
+ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', '127.0.0.1').split(',')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -73,25 +66,17 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'task_calculator.wsgi.application'
 
-if os.environ.get('DB_ENGINE') == 'sqlite':
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ.get('DB_NAME', 'taskcalculator'),
+        'USER': os.environ.get('DB_USER', 'taskcalculator'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+        'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+        'PORT': os.environ.get('DB_PORT', '5432'),
+        'CONN_MAX_AGE': 60,
     }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('DB_NAME', 'taskcalculator'),
-            'USER': os.environ.get('DB_USER', 'taskcalculator'),
-            'PASSWORD': os.environ.get('DB_PASSWORD', ''),
-            'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
-            'PORT': os.environ.get('DB_PORT', '5432'),
-            'CONN_MAX_AGE': 60,
-        }
-    }
+}
 
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -150,3 +135,35 @@ AUTH_USER_MODEL = 'calculator.MyUser'
 LOGIN_REDIRECT_URL = 'index'
 LOGOUT_REDIRECT_URL = 'login'
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+# --- Production security settings ---
+# Trusted origins for CSRF and session cookies
+CSRF_TRUSTED_ORIGINS = [
+    host.strip()
+    for host in os.environ.get(
+        'CSRF_TRUSTED_ORIGINS',
+        'http://127.0.0.1,http://localhost',
+    ).split(',')
+    if host.strip()
+]
+
+# When behind a reverse proxy (nginx), trust its X-Forwarded-Proto header
+SECURE_PROXY_SSL_HEADER = tuple(
+    os.environ.get(
+        'SECURE_PROXY_SSL_HEADER',
+        'HTTP_X_FORWARDED_PROTO,https',
+    ).split(',')
+) if os.environ.get('SECURE_PROXY_SSL_HEADER') else None
+
+# Security headers (adjust for HTTPS when ready)
+SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '0'))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = bool(
+    os.environ.get('SECURE_HSTS_INCLUDE_SUBDOMAINS', 'False').lower() in {
+        '1', 'true', 'yes', 'on'
+    }
+)
+SECURE_HSTS_PRELOAD = bool(
+    os.environ.get('SECURE_HSTS_PRELOAD', 'False').lower() in {
+        '1', 'true', 'yes', 'on'
+    }
+)

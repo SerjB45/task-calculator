@@ -289,6 +289,11 @@ class SpecificationWorkflowTests(TestCase):
             'application/vnd.openxmlformats-officedocument.'
             'wordprocessingml.document',
         )
+        self.assertEqual(
+            response['Content-Disposition'],
+            "attachment; filename*=utf-8''%D0%A4%D0%A1%20"
+            f"{specification.pk}%20-%20Customer%20portal.docx",
+        )
         document = Document(BytesIO(response.content))
         text = '\n'.join(paragraph.text for paragraph in document.paragraphs)
         self.assertIn('Customer portal', text)
@@ -305,6 +310,25 @@ class SpecificationWorkflowTests(TestCase):
             for row in table.rows
             for cell in row.cells
         ))
+
+    def test_export_filename_sanitizes_reserved_filename_characters(self):
+        specification, _ = self.create_specification_with_item()
+        specification.title = 'Portal: API/Тест?'
+        specification.save(update_fields=('title',))
+
+        response = self.client.get(
+            f'/specifications/{specification.pk}/export.docx'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Disposition'],
+            "attachment; filename*=utf-8''%D0%A4%D0%A1%20"
+            f"{specification.pk}%20-%20Portal-%20API-%D0%A2%D0%B5%D1%81"
+            "%D1%82-.docx",
+        )
+        self.assertNotIn('/', response['Content-Disposition'])
+        self.assertNotIn(':', response['Content-Disposition'])
 
     def test_technology_stack_section_is_required_and_title_is_fixed(self):
         specification, _ = self.create_specification_with_item()

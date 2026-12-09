@@ -5,6 +5,8 @@ from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
+from common.attachments import attachment_content_disposition
+
 from .forms import (
     TaskAssignmentForm,
     TaskDetailForm,
@@ -248,8 +250,8 @@ def export_task_report(request, pk):
             'spreadsheetml.sheet'
         ),
     )
-    response['Content-Disposition'] = (
-        f'attachment; filename="task-{task.pk}-workload-report.xlsx"'
+    response['Content-Disposition'] = attachment_content_disposition(
+        f'Задача {task.pk} - {task.title}. Трудозатраты.xlsx',
     )
     return response
 

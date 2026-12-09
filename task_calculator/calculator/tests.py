@@ -1,6 +1,7 @@
 from decimal import Decimal
 from io import BytesIO
 from io import StringIO
+from urllib.parse import unquote
 
 from django.core.management import call_command
 from django.test import TestCase
@@ -648,6 +649,11 @@ class TaskAssignmentPermissionTests(TestCase):
             'application/vnd.openxmlformats-officedocument.'
             'spreadsheetml.sheet',
         )
+        self.assertEqual(
+            unquote(response['Content-Disposition'].split("''", 1)[1]),
+            f'Задача {self.task.pk} - {self.task.title}. '
+            'Трудозатраты.xlsx',
+        )
         worksheet = load_workbook(
             BytesIO(response.content),
             read_only=True,
@@ -661,6 +667,25 @@ class TaskAssignmentPermissionTests(TestCase):
         self.assertEqual(stage_estimates['Review'], '—')
         self.assertEqual(worksheet['B12'].value, 'Итого')
         self.assertEqual(worksheet['C12'].value, 1.75)
+
+    def test_excel_report_filename_sanitizes_reserved_characters(self):
+        self.task.title = 'Portal: API/Тест?'
+        self.task.save(update_fields=('title',))
+        self.client.force_login(self.creator)
+
+        response = self.client.get(f'/task/{self.task.pk}/export/')
+
+        self.assertEqual(response.status_code, 200)
+        disposition = response['Content-Disposition']
+        filename = unquote(disposition.split("''", 1)[1])
+        self.assertEqual(
+            filename,
+            f'Задача {self.task.pk} - Portal- API-Тест-. '
+            'Трудозатраты.xlsx',
+        )
+        self.assertNotIn('/', filename)
+        self.assertNotIn(':', filename)
+        self.assertNotIn('?', filename)
 
     def test_detail_services_recompute_totals(self):
         created = create_task_detail(

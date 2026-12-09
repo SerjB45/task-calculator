@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
+from common.attachments import attachment_content_disposition
 from calculator.permissions import can_edit_task
 
 from .forms import (
@@ -391,7 +392,7 @@ def specification_export_docx(request, pk):
             'wordprocessingml.document'
         ),
     )
-    response['Content-Disposition'] = (
-        f'attachment; filename="specification-{specification.pk}.docx"'
+    response['Content-Disposition'] = attachment_content_disposition(
+        f'ФС {specification.pk} - {specification.title}.docx',
     )
     return response
